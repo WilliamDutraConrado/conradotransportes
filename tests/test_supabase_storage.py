@@ -20,6 +20,22 @@ class Response:
 
 
 class SupabaseStorageTest(unittest.TestCase):
+    def test_secret_key_usa_apikey_sem_bearer_no_upload_e_download(self):
+        requests = []
+        image = b"\xff\xd8\xff" + b"test-data" * 15 + b"\xff\xd9"
+        def capture(req, timeout):
+            requests.append(req)
+            response = Response({"Key": "ok"})
+            if req.get_method() == "GET":
+                response.body = image
+            return response
+        storage = SupabaseStorage("https://example.supabase.co", "sb_secret_test", opener=capture)
+        result = storage.upload(3, 9, "evento-1234567890", image)
+        storage.download(result.path)
+        for request in requests:
+            self.assertEqual(request.get_header("Apikey"), "sb_secret_test")
+            self.assertIsNone(request.get_header("Authorization"))
+
     def setUp(self):
         self.requests = []
 

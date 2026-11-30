@@ -58,10 +58,11 @@ class SupabaseStorage:
     def _request(self, path: str, payload: bytes, mime: str, *, method: str = "POST",
                  upsert: bool = False):
         headers = {
-            "Authorization": "Bearer " + self.service_key,
             "apikey": self.service_key,
             "Content-Type": mime,
         }
+        if not self.service_key.startswith("sb_secret_"):
+            headers["Authorization"] = "Bearer " + self.service_key
         if upsert:
             headers["x-upsert"] = "false"
         req = urllib.request.Request(
@@ -160,7 +161,9 @@ class SupabaseStorage:
         quoted = urllib.parse.quote(path, safe="/")
         request = urllib.request.Request(
             self.url + "/storage/v1/object/authenticated/canhotos/" + quoted,
-            headers={"Authorization": "Bearer " + self.service_key, "apikey": self.service_key},
+            headers={"apikey": self.service_key, **(
+                {} if self.service_key.startswith("sb_secret_") else {"Authorization": "Bearer " + self.service_key}
+            )},
             method="GET",
         )
         try:
