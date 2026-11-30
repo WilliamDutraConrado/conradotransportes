@@ -63,7 +63,31 @@ def normalize_driver_pin(value) -> str:
 ADMIN_ROLES = frozenset({"admin", "operator", "auditor"})
 DELIVERY_STATUSES = frozenset({"delivered", "refused", "occurrence"})
 REFUSAL_REASONS = frozenset({"Pedido Duplicado", "Sem Pedido"})
-OCCURRENCE_TYPES = frozenset({"general", "partial_shortage"})
+PRODUCT_TYPES = {"damage": "Avaria", "shortage": "Falta", "surplus": "Sobra"}
+OCCURRENCE_TYPES = frozenset({"general", "partial_shortage", *PRODUCT_TYPES})
+
+
+def product_occurrence(items, selected, kind):
+    if not isinstance(selected, list) or not selected:
+        raise BusinessError("Selecione os produtos afetados da NF-e")
+    seen = set()
+    photos = []
+    labels = []
+    for row in selected:
+        index = row.get("index") if isinstance(row, dict) else None
+        if type(index) is not int or not 0 <= index < len(items) or index in seen:
+            raise BusinessError("Item inválido ou repetido na NF-e")
+        seen.add(index)
+        label = f"Item {index + 1} - {items[index].get('descricao', '')}"
+        labels.append(label)
+        if kind == "damage":
+            try:
+                content = base64.b64decode(row.get("photo") or "", validate=True)
+                mime, _ = detect_image(content)
+            except (TypeError, ValueError, StorageError) as exc:
+                raise BusinessError(f"Fotografe o produto avariado: {label}") from exc
+            photos.append((index, mime, content))
+    return "; ".join(labels), photos
 
 
 def normalize_admin_role(role: str) -> str:
@@ -342,6 +366,8 @@ class Store:
             ):
                 if name not in note_columns:
                     db.execute(f"ALTER TABLE notes ADD COLUMN {name} {definition}")
+            if "item_index" not in {r["name"] for r in db.execute("PRAGMA table_info(evidence)")}:
+                db.execute("ALTER TABLE evidence ADD COLUMN item_index INTEGER")
             event_columns = {row["name"] for row in db.execute("PRAGMA table_info(delivery_events)")}
             for name, definition in (
                 ("arrival_time", "TEXT NOT NULL DEFAULT ''"),
@@ -402,10 +428,10 @@ class Store:
                 e.affected_item,e.occurrence_type,e.observation,e.expected_quantity,e.received_quantity,
                 e.seller_name,s.started_at,s.latitude,s.longitude,s.accuracy_m,
                 n.number AS invoice,n.recipient,n.city,t.label AS trip,v.plate,
-                d.name AS driver,CASE WHEN x.id IS NULL THEN 0 ELSE 1 END AS has_evidence
+                d.name AS driver,EXISTS(SELECT 1 FROM evidence x WHERE x.event_id=e.id) AS has_evidence
                 FROM delivery_events e JOIN notes n ON n.id=e.note_id
                 JOIN trips t ON t.id=n.trip_id JOIN vehicles v ON v.id=t.vehicle_id
-                JOIN drivers d ON d.id=e.driver_id LEFT JOIN evidence x ON x.event_id=e.id
+                JOIN drivers d ON d.id=e.driver_id
                 LEFT JOIN delivery_starts s ON s.id=e.start_id
                 WHERE e.status<>'delivered' ORDER BY e.created_at,e.id LIMIT ?""", (limit,)).fetchall()
             result = []
@@ -933,7 +959,7 @@ class Store:
                         photo_base64: str | None = None, arrival_time: str = "", affected_item: str = "",
                         seller_name: str = "", *, start_id: str = "", completed_at: str = "",
                         occurrence_type: str = "", observation: str = "", expected_quantity: str = "",
-                        received_quantity: str = "") -> dict:
+                        received_quantity: str = "", product_items=None) -> dict:
         if status not in DELIVERY_STATUSES:
             raise BusinessError("Situação inválida")
         if not re.fullmatch(r"[A-Za-z0-9-]{12,90}", event_id):
@@ -1016,6 +1042,7 @@ class Store:
                 duration_seconds = None
 
             affected_description = ""
+            product_photos = []
             if status == "refused":
                 if reason not in REFUSAL_REASONS:
                     raise BusinessError("Selecione Pedido Duplicado ou Sem Pedido para a recusa")
@@ -1023,7 +1050,11 @@ class Store:
             elif status == "occurrence":
                 if occurrence_type not in OCCURRENCE_TYPES:
                     raise BusinessError("Selecione o tipo da ocorrência")
-                if occurrence_type == "general":
+                if occurrence_type in PRODUCT_TYPES:
+                    reason = PRODUCT_TYPES[occurrence_type]
+                    affected_description, product_photos = product_occurrence(
+                        json.loads(note["items_json"] or "[]"), product_items, occurrence_type)
+                elif occurrence_type == "general":
                     if len(reason) < 3:
                         raise BusinessError("Descreva o motivo da ocorrência")
                 else:
@@ -1063,6 +1094,9 @@ class Store:
                  affected_description, seller_name.strip(), start_id or None, completed.isoformat(),
                  occurrence_type, observation, str(expected_quantity or ""),
                  str(received_quantity or ""), created_at))
+            for index, mime, content in product_photos:
+                db.execute("""INSERT INTO evidence(note_id,event_id,item_index,mime,sha256,content,created_at)
+                    VALUES(?,?,?,?,?,?,?)""", (note_id,event_id,index,mime,hashlib.sha256(content).hexdigest(),content,now()))
             if photo is not None:
                 db.execute("""INSERT INTO evidence(note_id,event_id,mime,sha256,content,created_at)
                     VALUES(?,?,?,?,?,?)""", (note_id, event_id, photo_type, hashlib.sha256(photo).hexdigest(), photo, now()))

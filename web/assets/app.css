@@ -228,10 +228,10 @@ input[type="file"] { padding: 9px; background: #f8fafc; }
   font-weight: 850;
 }
 .delivery-copy { display: grid; min-width: 0; }
-.delivery-copy strong { color: var(--navy); font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.delivery-copy strong { color: var(--navy); font-size: 1.02rem; white-space: normal; overflow-wrap: anywhere; }
 .delivery-copy span { color: var(--muted); font-size: .875rem; margin-top: 2px; }
 .delivery-body { border-top: 1px solid #e7eef3; padding: 18px 20px 20px; }
-.delivery-address { margin: 0 0 12px; color: #3f586c; }
+.delivery-address { white-space: normal; overflow-wrap: anywhere; margin: 0 0 12px; color: #3f586c; }
 .navigation-actions { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
 .navigation-link {
   width: 50px;
@@ -259,7 +259,8 @@ input[type="file"] { padding: 9px; background: #f8fafc; }
 }
 .arrival-panel > div { display: grid; gap: 3px; }
 .arrival-panel span { color: var(--muted); font-size: .84rem; }
-.arrival-panel.is-started { border-color: #a8d5ba; background: #edf8f1; }
+.arrival-panel.is-started { padding: 4px 0; background: transparent; border: 0; color: var(--muted); }
+.arrival-panel.is-started small { font-size: .84rem; }
 .arrival-panel.is-started strong { color: var(--ok); }
 .delivery-form { border-top: 1px solid #e6edf2; margin-top: 15px; padding-top: 9px; }
 .photo-field {
@@ -385,7 +386,12 @@ dialog .card { margin: 0; box-shadow: none; }
   .status-strip { align-items: flex-start; }
   .header-actions button { min-height: 42px; padding: 8px 11px; }
   .note-summary { grid-template-columns: 1fr; }
-  .delivery-summary { grid-template-columns: 38px minmax(0, 1fr); padding: 16px 46px 16px 16px; }
+  .delivery-summary { grid-template-columns: auto 1fr; padding: 14px 16px; gap: 8px; }
+  .delivery-copy { display: contents; }
+  .delivery-copy strong { grid-column: 1 / -1; grid-row: 2; line-height: 1.35; }
+  .delivery-copy span { grid-column: 2; grid-row: 1; padding-right: 24px; overflow-wrap: anywhere; }
+  .delivery-summary::after { top: 20px; }
+  .delivery-address { line-height: 1.5; }
   .delivery-summary > .tag { display: none; }
   .delivery-summary::after { right: 18px; }
   .delivery-body { padding: 16px; }

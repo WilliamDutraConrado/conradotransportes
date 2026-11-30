@@ -59,7 +59,7 @@ function roleLabel(role) {
 function statusLabel(status) {
   return {
     draft: "Rascunho", released: "Em rota", closed: "Encerrada",
-    pending: "Pendente", delivered: "Entregue", occurrence: "Ocorrência geral",
+    pending: "Pendente", delivered: "Entregue", occurrence: "Ocorrência",
     partial: "Falta parcial (registro anterior)", refused: "Recusa"
   }[status] || status;
 }

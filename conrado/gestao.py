@@ -66,11 +66,11 @@ def delivery_observation(status: str, receiver_name: str, observation: str) -> s
     note = str(observation or "").strip()
     if not receiver:
         return note
-    valid_first_name = 2 <= len(receiver) <= 40 and re.fullmatch(
-        r"[^\W\d_]+(?:[-'][^\W\d_]+)?", receiver, re.UNICODE
+    valid_name = 2 <= len(receiver) <= 40 and re.fullmatch(
+        r"[^\W\d_]+(?:[ '’-][^\W\d_]+)*", receiver, re.UNICODE
     )
-    if status != "delivered" or not valid_first_name:
-        raise BusinessError("Informe somente o primeiro nome do recebedor")
+    if status != "delivered" or not valid_name:
+        raise BusinessError("Informe o nome do recebedor")
     return f"Recebedor: {receiver}" + (f"\n{note}" if note else "")
 
 
@@ -421,6 +421,7 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                     expected_quantity=body.get("expected_quantity", ""),
                     received_quantity=body.get("received_quantity", ""),
+                    product_items=body.get("product_items"),
                 )
             elif (match := re.fullmatch(r"/api/driver/trips/(\d+)/close", self.path)):
                 token = self.headers.get("Authorization", "").removeprefix("Bearer ")

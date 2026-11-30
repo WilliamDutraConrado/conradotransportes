@@ -394,12 +394,6 @@ function navigationUrls(note) {
   };
 }
 
-function elapsedLabel(startedAt) {
-  const started = new Date(startedAt);
-  if (Number.isNaN(started.getTime())) return "Descarregamento iniciado";
-  const minutes = Math.max(0, Math.floor((Date.now() - started.getTime()) / 60000));
-  return minutes < 1 ? "Iniciado agora" : `${minutes} min em atendimento`;
-}
 
 async function cacheCurrentTrip() {
   if (currentTrip) await ConradoOffline.saveTrip(currentTrip);
@@ -435,7 +429,7 @@ function renderTrip() {
   const notes = currentTrip.notes.map((note, index) => {
     const selectedStatus = "delivered";
     const statusOptions = [
-      ["delivered", "Entregue"], ["refused", "Recusa"], ["occurrence", "Ocorrência geral"]
+      ["delivered", "Entregue"], ["refused", "Recusado"], ["occurrence", "Ocorrência"]
     ].map(([value, label]) => `<option value="${value}"${selectedStatus === value ? " selected" : ""}>${label}</option>`).join("");
     const rule = DutraDelivery.requirements(selectedStatus);
     const options = (note.items || []).map((item, itemIndex) =>
@@ -443,7 +437,6 @@ function renderTrip() {
     ).join("");
     const routes = navigationUrls(note);
     const start = note.start;
-    const startedText = start ? new Date(start.started_at).toLocaleString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
     return `<details class="card note-card" data-note-card="${note.id}"${start || index === 0 ? " open" : ""}>
       <summary class="delivery-summary">
         <span class="delivery-order">${index + 1}</span>
@@ -456,18 +449,26 @@ function renderTrip() {
           <a class="button navigation-link" href="${routes.waze}" target="_blank" rel="noopener noreferrer" aria-label="Abrir no Waze" title="Waze"><img src="/assets/waze-official.png" alt="" aria-hidden="true"></a>
           <a class="button navigation-link" href="${routes.maps}" target="_blank" rel="noopener noreferrer" aria-label="Abrir no Google Maps" title="Google Maps"><img src="/assets/google-maps-official.png" alt="" aria-hidden="true"></a>
         </div>
-        <div class="arrival-panel ${start ? "is-started" : ""}" id="arrival-panel-${note.id}">
-          ${start ? `<div><strong>Descarregamento iniciado às ${esc(startedText)}</strong><span id="elapsed-${note.id}">${esc(elapsedLabel(start.started_at))}${start.latitude != null ? " • localização registrada" : ""}</span></div>` :
-            `<div><strong>Chegou ao cliente?</strong><span>O toque registra o início. A localização é pontual e opcional.</span></div>
-            <button type="button" data-action="start-note" data-note-id="${note.id}">Iniciar descarregamento</button>`}
-        </div>
+        ${start ? "" : `<div class="arrival-panel">
+          <div><strong>Chegou ao cliente?</strong><span>O toque registra o início. A localização é pontual e opcional.</span></div>
+          <button type="button" data-action="start-note" data-note-id="${note.id}">Iniciar descarregamento</button>
+        </div>`}
         <div class="delivery-form" id="delivery-form-${note.id}"${start ? "" : " hidden"}>
-          <label>Situação<select id="status-${note.id}" aria-describedby="requirements-${note.id}">${statusOptions}</select></label>
+          <label>Status<select id="status-${note.id}" aria-describedby="requirements-${note.id}">${statusOptions}</select></label>
+          <div id="receiver-group-${note.id}">
+            <label>Recebedor<input id="receiver-${note.id}" maxlength="40" autocomplete="off" required></label>
+          </div>
           <div id="refusal-group-${note.id}" hidden>
             <label>Motivo da recusa<select id="refusal-${note.id}"><option value="">Selecione</option><option>Pedido Duplicado</option><option>Sem Pedido</option></select></label>
           </div>
           <div id="occurrence-group-${note.id}" hidden>
-            <label>Tipo da ocorrência<select id="occurrence-type-${note.id}"><option value="general">Ocorrência geral</option><option value="partial_shortage">Falta parcial</option></select></label>
+            <label>Selecione a ocorrência:<select id="occurrence-type-${note.id}"><option value="">Selecione</option><option value="general">Ocorrência</option><option value="damage">Avaria</option><option value="shortage">Falta</option><option value="surplus">Sobra</option><option value="partial_shortage">Falta parcial com quantidade</option></select></label>
+            <fieldset id="products-${note.id}" hidden><legend>Selecione os itens desta NF</legend>
+              ${(note.items || []).map((item, index) => `<div>
+                <label><input type="checkbox" data-product-index="${index}" data-note-id="${note.id}"> ${esc(itemText(item))}</label>
+                <label hidden>Foto de ${esc(itemText(item))} (obrigatória)<input type="file" accept="image/*" capture="environment"></label>
+              </div>`).join("")}
+            </fieldset>
             <div id="general-group-${note.id}">
               <label>Motivo da ocorrência<textarea id="reason-${note.id}" maxlength="1000" placeholder="Descreva o que precisa de tratativa junto à LPA"></textarea></label>
             </div>
@@ -490,11 +491,7 @@ function renderTrip() {
             <span class="photo-status" id="photo-status-${note.id}">Nenhuma foto anexada.</span>
             <img class="photo-preview" id="photo-preview-${note.id}" alt="Prévia da foto selecionada" hidden>
           </fieldset>
-          <div id="receiver-group-${note.id}">
-            <label>Recebedor<span class="required-marker"> • primeiro nome</span>
-              <input id="receiver-${note.id}" maxlength="40" autocomplete="off" placeholder="Primeiro nome" required></label>
-          </div>
-          <label>Observações<span class="required-marker"> • opcional</span>
+          <label>Observações:
             <textarea id="observation-${note.id}" maxlength="940" placeholder=""></textarea></label>
           <p class="hint note-requirements" id="requirements-${note.id}">${esc(rule.hint)}</p>
           <button id="save-${note.id}" data-action="save-note" data-note-id="${note.id}">Concluir baixa</button>
@@ -550,7 +547,13 @@ function updateNoteRequirements(noteId) {
   const receiver = $(`receiver-${noteId}`);
   receiverGroup.hidden = status.value !== "delivered";
   receiver.required = status.value === "delivered";
-  const occurrenceType = $(`occurrence-type-${noteId}`)?.value || "general";
+  const occurrenceType = $(`occurrence-type-${noteId}`)?.value || "";
+  const products = $(`products-${noteId}`);
+  products.hidden = status.value !== "occurrence" || !DutraDelivery.PRODUCT_TYPES.includes(occurrenceType);
+  for (const checkbox of products.querySelectorAll("[data-product-index]")) {
+    checkbox.closest("div").querySelector('input[type="file"]').parentElement.hidden =
+      occurrenceType !== "damage" || !checkbox.checked;
+  }
   $(`general-group-${noteId}`).hidden = status.value !== "occurrence" || occurrenceType !== "general";
   $(`partial-group-${noteId}`).hidden = status.value !== "occurrence" || occurrenceType !== "partial_shortage";
 }
@@ -731,16 +734,13 @@ async function startDelivery(noteId, button) {
   const startedAt = new Date().toISOString();
   setBusy(button, true);
   button.textContent = "Registrando…";
-  notifyNote(noteId, "Registrando o início e tentando obter a localização pontual…");
+  notifyNote(noteId, "Registrando o início…");
   try {
     const location = await currentPosition();
     const body = { start_id: crypto.randomUUID(), started_at: startedAt, ...(location || {}) };
     if (!session || !navigator.onLine) {
       await queueStart(noteId, note, body);
       renderTrip();
-      notifyNote(noteId, location
-        ? "Início e localização salvos no aparelho para sincronização."
-        : "Início salvo no aparelho sem localização; isso não impede a entrega.", "success");
       return;
     }
     try {
@@ -752,9 +752,6 @@ async function startDelivery(noteId, button) {
       };
       await cacheCurrentTrip();
       renderTrip();
-      notifyNote(noteId, result.location_recorded
-        ? "Descarregamento iniciado com localização registrada."
-        : "Descarregamento iniciado sem localização; o cronômetro está ativo.", "success");
     } catch (error) {
       if (!ConradoOffline.retryableError(error)) throw error;
       await queueStart(noteId, note, body);
@@ -763,7 +760,6 @@ async function startDelivery(noteId, button) {
         $("loginBox").hidden = false;
       }
       renderTrip();
-      notifyNote(noteId, "Início preservado no aparelho para sincronização.", "success");
     }
   } catch (error) {
     notifyNote(noteId, error.message, "error");
@@ -795,6 +791,12 @@ async function saveDelivery(noteId) {
   try {
     const note = currentNote(noteId);
     if (!note) throw new Error("Esta entrega não está mais pendente.");
+    const kind = $(`occurrence-type-${noteId}`).value;
+    const productItems = $(`status-${noteId}`).value === "occurrence" && DutraDelivery.PRODUCT_TYPES.includes(kind)
+      ? [...$(`products-${noteId}`).querySelectorAll("input:checked")].map(box => ({
+          index: Number(box.dataset.productIndex),
+          file: kind === "damage" ? box.closest("div").querySelector('input[type="file"]').files[0] : null
+        })) : [];
     const file = selectedPhoto(noteId);
     const values = DutraDelivery.validateInput({
       status: $(`status-${noteId}`).value,
@@ -807,9 +809,13 @@ async function saveDelivery(noteId) {
       receivedQuantity: $(`received-${noteId}`).value,
       observation: $(`observation-${noteId}`).value,
       receiverName: $(`receiver-${noteId}`).value,
-      hasPhoto: Boolean(file)
+      productItems, hasPhoto: Boolean(file)
     });
     notifyNote(noteId, file ? "Otimizando a foto e enviando a baixa…" : "Enviando a baixa…");
+    const preparedItems = [];
+    for (const item of productItems) {
+      preparedItems.push({index: item.index, photo: await preparePhoto(item.file)});
+    }
     const photoBase64 = await preparePhoto(file);
     const payload = {
       event_id: eventIdFor(noteId), status: values.status, reason: values.reason,
@@ -817,9 +823,12 @@ async function saveDelivery(noteId) {
       completed_at: new Date().toISOString(), occurrence_type: values.occurrenceType,
       affected_item: values.itemCode, expected_quantity: values.expectedQuantity,
       received_quantity: values.receivedQuantity, observation: values.observation,
-      receiver_name: values.receiverName,
+      receiver_name: values.receiverName, product_items: preparedItems,
       seller_name: note.seller || ""
     };
+    if (new Blob([JSON.stringify(payload)]).size > 15000000) {
+      throw new Error("As fotos desta baixa ultrapassam 15 MB juntas. Selecione imagens menores.");
+    }
     if (!session || !navigator.onLine) {
       await queueDelivery(noteId, payload);
       notify("Baixa salva com segurança no aparelho. A entrega saiu da lista e aguarda sincronização.");
@@ -1010,7 +1019,7 @@ $("trip").addEventListener("change", event => {
     target.value = "";
     return;
   }
-  let noteId = null;
+  let noteId = target.matches("[data-product-index]") ? Number(target.dataset.noteId) : null;
   if (target.matches('select[id^="status-"]')) noteId = Number(target.id.replace("status-", ""));
   if (target.matches('select[id^="occurrence-type-"]')) noteId = Number(target.id.replace("occurrence-type-", ""));
   if (target.matches('select[id^="item-"]')) {
@@ -1166,10 +1175,3 @@ async function start() {
 
 start();
 
-setInterval(() => {
-  for (const note of currentTrip?.notes || []) {
-    if (!note.start) continue;
-    const target = $(`elapsed-${note.id}`);
-    if (target) target.textContent = `${elapsedLabel(note.start.started_at)}${note.start.latitude != null ? " • localização registrada" : ""}`;
-  }
-}, 30000);

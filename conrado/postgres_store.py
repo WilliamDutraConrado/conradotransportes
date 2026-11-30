@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from conrado.store import (
-    BusinessError, DELIVERY_STATUSES, OCCURRENCE_TYPES, REFUSAL_REASONS, ServiceUnavailable, client_timestamp,
+    BusinessError, DELIVERY_STATUSES, OCCURRENCE_TYPES, PRODUCT_TYPES, product_occurrence, REFUSAL_REASONS, ServiceUnavailable, client_timestamp,
     invoice_sort_key, login_limit_keys, normalize_admin_role, normalize_admin_username,
     normalize_driver_pin, normalize_plate, normalized_location, normalized_quantity, occurrence_message,
     validated_position,
@@ -91,10 +91,10 @@ class PostgresStore:
                 CASE WHEN s.started_at IS NULL THEN NULL ELSE
                     GREATEST(0,EXTRACT(EPOCH FROM (e.completed_at-s.started_at))::bigint) END AS duration_seconds,
                 n.number AS invoice,n.recipient,n.city,t.label AS trip,v.plate,
-                d.name AS driver,(x.id IS NOT NULL) AS has_evidence
+                d.name AS driver,EXISTS(SELECT 1 FROM app.evidence x WHERE x.event_id=e.id) AS has_evidence
                 FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
                 JOIN app.trips t ON t.id=n.trip_id JOIN app.vehicles v ON v.id=t.vehicle_id
-                JOIN app.drivers d ON d.id=e.driver_id LEFT JOIN app.evidence x ON x.event_id=e.id
+                JOIN app.drivers d ON d.id=e.driver_id
                 LEFT JOIN app.delivery_starts s ON s.id=e.start_id
                 WHERE e.status<>'delivered' ORDER BY e.created_at,e.id LIMIT %s""", (limit,)).fetchall()
             result = []
@@ -191,7 +191,7 @@ class PostgresStore:
             yield uploaded
         except Exception as exc:
             path = uploaded.get("path")
-            if path:
+            for path in uploaded.get("paths", []) + ([path] if path else []):
                 try:
                     self.storage.delete(path)
                 except Exception as cleanup_exc:
@@ -630,7 +630,7 @@ class PostgresStore:
     def record_delivery(self, driver_id, note_id, event_id, status, reason, photo_base64=None,
                         arrival_time="", affected_item="", seller_name="", *, start_id="",
                         completed_at="", occurrence_type="", observation="",
-                        expected_quantity="", received_quantity=""):
+                        expected_quantity="", received_quantity="", product_items=None):
         if status not in DELIVERY_STATUSES:
             raise BusinessError("Situação inválida")
         if not re.fullmatch(r"[A-Za-z0-9-]{12,90}", event_id):
@@ -711,6 +711,7 @@ class PostgresStore:
                 duration_seconds = None
 
             affected_description = ""
+            product_photos = []
             if status == "refused":
                 if reason not in REFUSAL_REASONS:
                     raise BusinessError("Selecione Pedido Duplicado ou Sem Pedido para a recusa")
@@ -718,7 +719,11 @@ class PostgresStore:
             elif status == "occurrence":
                 if occurrence_type not in OCCURRENCE_TYPES:
                     raise BusinessError("Selecione o tipo da ocorrência")
-                if occurrence_type == "general":
+                if occurrence_type in PRODUCT_TYPES:
+                    reason = PRODUCT_TYPES[occurrence_type]
+                    items = note["items"] if isinstance(note["items"], list) else json.loads(note["items"] or "[]")
+                    affected_description, product_photos = product_occurrence(items, product_items, occurrence_type)
+                elif occurrence_type == "general":
                     if len(reason) < 3:
                         raise BusinessError("Descreva o motivo da ocorrência")
                 else:
@@ -758,6 +763,15 @@ class PostgresStore:
                  affected_description, seller_name.strip(), start_id or None, completed,
                  occurrence_type, observation, str(expected_quantity or ""),
                  str(received_quantity or ""), created_at))
+            for index, _, content in product_photos:
+                try:
+                    key = hashlib.sha256(f"{event_id}:{index}".encode()).hexdigest()
+                    uploaded = self.storage.upload(note["trip_id"], note_id, key, content)
+                except StorageError as exc:
+                    raise ServiceUnavailable("Falha ao preservar a foto do produto. Tente sincronizar novamente.") from exc
+                uploaded_state.setdefault("paths", []).append(uploaded.path)
+                db.execute("""INSERT INTO app.evidence(note_id,event_id,item_index,storage_path,mime,sha256)
+                    VALUES (%s,%s,%s,%s,%s,%s)""", (note_id,event_id,index,uploaded.path,uploaded.mime,uploaded.sha256))
             if photo is not None:
                 try:
                     uploaded = self.storage.upload(note["trip_id"], note_id, event_id, photo)

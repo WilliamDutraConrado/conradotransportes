@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-rc.3 — 2026-11-30
+
+- Atualizado o formulário móvel de entrega e o espaço para nome e endereço do cliente.
+- Avaria exige uma foto por item selecionado da NF-e. Aplicar a migração 009 antes da publicação.
+
 ## 0.11.0-rc.2 — 2026-11-28
 
 - Integradas à torre as correções mais recentes da captura de canhoto no Android.

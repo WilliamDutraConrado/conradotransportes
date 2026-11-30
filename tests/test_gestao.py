@@ -23,10 +23,9 @@ class DeliveryObservationTests(unittest.TestCase):
             "Recebedor: Ana\nCaixas conferidas",
         )
 
-    def test_receiver_accepts_only_a_first_name(self):
-        with self.assertRaisesRegex(Exception, "primeiro nome"):
-            delivery_observation("delivered", "João da Silva", "")
-        with self.assertRaisesRegex(Exception, "primeiro nome"):
+    def test_receiver_accepts_full_name_for_delivered(self):
+        self.assertEqual(delivery_observation("delivered", "João da Silva", ""), "Recebedor: João da Silva")
+        with self.assertRaisesRegex(Exception, "nome do recebedor"):
             delivery_observation("refused", "João", "")
 
 

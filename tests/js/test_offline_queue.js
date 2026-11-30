@@ -97,9 +97,9 @@ test("entrega concluída exige canhoto antes do envio", () => {
     status: "delivered", reason: "", observation: "Canhoto legível", receiverName: "João", occurrenceType: "",
     itemCode: "", expectedQuantity: "", receivedQuantity: ""
   });
-  assert.throws(() => validateInput({
+  assert.equal( validateInput({
     status: "delivered", started: true, hasPhoto: true, receiverName: "João da Silva"
-  }), /primeiro nome/);
+  }).receiverName, "João da Silva");
   assert.throws(() => validateInput({
     status: "delivered", started: true, hasPhoto: true, receiverName: "João", observation: "x".repeat(941)
   }), /940 caracteres/);

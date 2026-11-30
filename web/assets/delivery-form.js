@@ -8,7 +8,7 @@
   const STATUS_LABELS = Object.freeze({
     pending: "Pendente",
     delivered: "Entregue",
-    occurrence: "Ocorrência geral",
+    occurrence: "Ocorrência",
     partial: "Falta parcial (registro anterior)",
     refused: "Recusa"
   });
@@ -29,7 +29,8 @@
   });
 
   const REFUSAL_REASONS = Object.freeze(["Pedido Duplicado", "Sem Pedido"]);
-  const OCCURRENCE_TYPES = Object.freeze(["general", "partial_shortage"]);
+  const PRODUCT_TYPES = Object.freeze(["damage", "shortage", "surplus"]);
+  const OCCURRENCE_TYPES = Object.freeze(["general", "partial_shortage", ...PRODUCT_TYPES]);
 
   function statusLabel(status) {
     return STATUS_LABELS[status] || String(status || "");
@@ -57,9 +58,9 @@
     if (observation.length > 940) throw new Error("A observação deve ter no máximo 940 caracteres.");
     const receiverName = status === "delivered" ? String(input?.receiverName || "").trim() : "";
     const validReceiver = receiverName.length >= 2 && receiverName.length <= 40 &&
-      /^[\p{L}]+(?:[-'][\p{L}]+)?$/u.test(receiverName);
+      /^[\p{L}]+(?:[ '’-][\p{L}]+)*$/u.test(receiverName);
     if (status === "delivered" && !validReceiver) {
-      throw new Error("Informe somente o primeiro nome do recebedor.");
+      throw new Error("Informe o nome do recebedor.");
     }
     if (rule.photoRequired && !input?.hasPhoto) {
       throw new Error("Fotografe o canhoto assinado para confirmar a entrega.");
@@ -81,6 +82,11 @@
         reason = String(input?.reason || "").trim();
         if (reason.length < 3) throw new Error("Descreva o motivo da ocorrência.");
         if (reason.length > 1000) throw new Error("O motivo deve ter no máximo 1.000 caracteres.");
+      } else if (PRODUCT_TYPES.includes(occurrenceType)) {
+        if (!input.productItems?.length) throw new Error("Selecione os produtos afetados da NF-e.");
+        if (occurrenceType === "damage" && input.productItems.some(item => !item.file)) {
+          throw new Error("Anexe uma foto para cada produto avariado.");
+        }
       } else {
         itemCode = String(input?.itemCode || "").trim();
         if (!itemCode) throw new Error("Selecione o item em falta.");
@@ -101,7 +107,7 @@
   }
 
   return {
-    STATUS_LABELS, REFUSAL_REASONS, OCCURRENCE_TYPES,
+    STATUS_LABELS, REFUSAL_REASONS, OCCURRENCE_TYPES, PRODUCT_TYPES,
     statusLabel, requirements, validateInput
   };
 });

@@ -29,6 +29,16 @@ class StoreTest(unittest.TestCase):
         )
         return result["start_id"]
 
+    def test_avaria_exige_foto_por_item_da_nota(self):
+        from conrado.store import product_occurrence
+        items = [{"descricao": "Caixa A"}, {"descricao": "Caixa B"}]
+        photo = base64.b64encode(bytes.fromhex("ffd8ff") + bytes(100) + bytes.fromhex("ffd9")).decode()
+        for second in ({"index": 1}, {"index": 2, "photo": photo}):
+            with self.assertRaises(BusinessError):
+                product_occurrence(items, [{"index": 0, "photo": photo}, second], "damage")
+        _, photos = product_occurrence(items, [{"index": i, "photo": photo} for i in range(2)], "damage")
+        self.assertEqual([p[0] for p in photos], [0, 1])
+
     def test_cadastro_normaliza_placa_e_rejeita_duplicada(self):
         self.assertEqual(self.db.drivers()[0]["plate"], "ABC1D23")
         with self.assertRaises(BusinessError):
