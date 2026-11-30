@@ -44,6 +44,21 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(BusinessError):
             self.db.create_driver("Outro", "ABC1D23", "HR")
 
+    def test_baixa_apos_mais_de_sete_dias_preserva_o_inicio(self):
+        trip = self.db.create_trip(self.driver["vehicle_id"], "Rota")
+        self.db.import_notes(trip["trip_id"], [parse_nfe(xml("1" * 44), REGEX)])
+        self.db.release_trip(trip["trip_id"])
+        note = self.db.driver_trip(self.driver["driver_id"])["notes"][0]
+        start_id = self.start_note(note["id"], "antigo")
+        old_start = datetime.now(timezone.utc) - timedelta(days=10)
+        with self.db.connection() as db:
+            db.execute("UPDATE delivery_starts SET started_at=? WHERE id=?", (old_start.isoformat(), start_id))
+        result = self.db.record_delivery(
+            self.driver["driver_id"], note["id"], "evento-antigo-123", "occurrence", "Atraso",
+            start_id=start_id, completed_at=datetime.now(timezone.utc).isoformat(), occurrence_type="general",
+        )
+        self.assertGreater(result["duration_seconds"], 9 * 86400)
+
     def test_pin_motorista_exige_cinco_digitos_nao_previsiveis(self):
         for invalid in ("1234", "123456", "abcde", "12345", "00000"):
             with self.subTest(pin=invalid), self.assertRaises(BusinessError):

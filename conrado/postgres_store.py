@@ -704,7 +704,7 @@ class PostgresStore:
                 if completed_at else datetime.now(timezone.utc)
             if start:
                 duration_seconds = int((completed - start["started_at"]).total_seconds())
-                if duration_seconds < -60 or duration_seconds > 7 * 24 * 3600:
+                if duration_seconds < -60:
                     raise BusinessError("Intervalo de descarregamento inválido")
                 duration_seconds = max(0, duration_seconds)
             else:

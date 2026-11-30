@@ -1035,7 +1035,7 @@ class Store:
             if start:
                 start_moment = datetime.fromisoformat(start["started_at"].replace("Z", "+00:00"))
                 duration_seconds = int((completed - start_moment).total_seconds())
-                if duration_seconds < -60 or duration_seconds > 7 * 24 * 3600:
+                if duration_seconds < -60:
                     raise BusinessError("Intervalo de descarregamento inválido")
                 duration_seconds = max(0, duration_seconds)
             else:
