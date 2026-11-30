@@ -245,7 +245,7 @@ class StoreTest(unittest.TestCase):
         self.db.release_trip(trip["trip_id"])
         note_id = self.db.driver_trip(self.driver["driver_id"])["notes"][0]["id"]
         start_id = self.start_note(note_id, "recusa-regra")
-        with self.assertRaisesRegex(BusinessError, "Pedido Duplicado ou Sem Pedido"):
+        with self.assertRaisesRegex(BusinessError, "motivo de recusa válido"):
             self.db.record_delivery(
                 self.driver["driver_id"], note_id, "evento-recusa-invalida", "refused", "Cliente ausente",
                 start_id=start_id, completed_at=datetime.now(timezone.utc).isoformat(),

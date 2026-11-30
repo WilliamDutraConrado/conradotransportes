@@ -459,7 +459,7 @@ function renderTrip() {
             <label>Recebedor<input id="receiver-${note.id}" maxlength="40" autocomplete="off" required></label>
           </div>
           <div id="refusal-group-${note.id}" hidden>
-            <label>Motivo da recusa<select id="refusal-${note.id}"><option value="">Selecione</option><option>Pedido Duplicado</option><option>Sem Pedido</option></select></label>
+            <label>Motivo da recusa<select id="refusal-${note.id}"><option value="">Selecione</option>${DutraDelivery.REFUSAL_REASONS.map(reason => `<option value="${esc(reason)}">${esc(reason)}</option>`).join("")}</select></label>
           </div>
           <div id="occurrence-group-${note.id}" hidden>
             <label>Selecione a ocorrência:<select id="occurrence-type-${note.id}"><option value="">Selecione</option><option value="general">Ocorrência</option><option value="damage">Avaria</option><option value="shortage">Falta</option><option value="surplus">Sobra</option><option value="partial_shortage">Falta parcial com quantidade</option></select></label>

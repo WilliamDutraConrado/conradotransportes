@@ -62,7 +62,9 @@ def normalize_driver_pin(value) -> str:
 
 ADMIN_ROLES = frozenset({"admin", "operator", "auditor"})
 DELIVERY_STATUSES = frozenset({"delivered", "refused", "occurrence"})
-REFUSAL_REASONS = frozenset({"Pedido Duplicado", "Sem Pedido"})
+REFUSAL_REASONS = frozenset({"Pedido Duplicado", "Sem Pedido"} | set(json.loads(
+    (Path(__file__).resolve().parent.parent / "web" / "assets" / "refusal-reasons.json").read_text(encoding="utf-8")
+)))
 PRODUCT_TYPES = {"damage": "Avaria", "shortage": "Falta", "surplus": "Sobra"}
 OCCURRENCE_TYPES = frozenset({"general", "partial_shortage", *PRODUCT_TYPES})
 
@@ -1045,7 +1047,7 @@ class Store:
             product_photos = []
             if status == "refused":
                 if reason not in REFUSAL_REASONS:
-                    raise BusinessError("Selecione Pedido Duplicado ou Sem Pedido para a recusa")
+                    raise BusinessError("Selecione um motivo de recusa válido")
                 occurrence_type = ""
             elif status == "occurrence":
                 if occurrence_type not in OCCURRENCE_TYPES:

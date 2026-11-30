@@ -714,7 +714,7 @@ class PostgresStore:
             product_photos = []
             if status == "refused":
                 if reason not in REFUSAL_REASONS:
-                    raise BusinessError("Selecione Pedido Duplicado ou Sem Pedido para a recusa")
+                    raise BusinessError("Selecione um motivo de recusa válido")
                 occurrence_type = ""
             elif status == "occurrence":
                 if occurrence_type not in OCCURRENCE_TYPES:

@@ -108,7 +108,7 @@ test("entrega concluída exige canhoto antes do envio", () => {
 test("recusa aceita somente os dois motivos operacionais", () => {
   assert.throws(() => validateInput({
     status: "refused", started: true, refusalReason: "Cliente fechado"
-  }), /Pedido Duplicado ou Sem Pedido/);
+  }), /motivo de recusa válido/);
   assert.equal(validateInput({
     status: "refused", started: true, refusalReason: "Sem Pedido"
   }).reason, "Sem Pedido");
