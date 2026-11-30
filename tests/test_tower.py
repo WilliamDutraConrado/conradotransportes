@@ -31,16 +31,56 @@ def trip(driver_id, trip_id=None, *, status="released", notes=4, pending=2, deli
             "notes": notes, "pending": pending, "delivered": delivered, "issues": issues}
 
 
-def event(driver_id, note_id, status, minutes_ago, *, note_status=None, event_id=None, lat=None):
+def event(driver_id, note_id, status, minutes_ago, *, note_status=None, event_id=None, lat=None,
+          treatment_state=None):
     return {"id": event_id or f"ev-{driver_id}-{note_id}-{minutes_ago}", "driver_id": driver_id,
             "note_id": note_id, "status": status, "created_at": at(minutes_ago),
             "completed_at": at(minutes_ago), "started_at": at(minutes_ago + 12),
             "latitude": lat, "longitude": None if lat is None else -44.88, "accuracy_m": None if lat is None else 10,
             "note_status": note_status or status, "number": str(100 + note_id), "recipient": "Cliente",
-            "city": "Divinópolis", "trip_id": driver_id * 10}
+            "city": "Divinópolis", "trip_id": driver_id * 10,
+            **({"treatment_state": treatment_state} if treatment_state else {})}
 
 
 class BuildTowerTests(unittest.TestCase):
+    def test_treatment_status_prioritizes_pending_and_ignores_reverted_events(self):
+        raw = {
+            "drivers": [driver(1), driver(2, "Bruno Lima", "BRA2E19"), driver(3, "Carla Dias", "CAR3F20")],
+            "trips": [], "active_starts": [], "positions": [],
+            "events": [
+                event(1, 1, "occurrence", 30, treatment_state="completed"),
+                event(1, 2, "refused", 20, treatment_state="in_progress"),
+                event(1, 3, "partial", 10),
+                event(2, 4, "occurrence", 15, treatment_state="completed"),
+                event(2, 5, "refused", 5, note_status="pending"),
+            ],
+        }
+
+        result = build_tower(raw, NOW)
+        by_id = {item["driver_id"]: item["treatments"] for item in result["drivers"]}
+
+        self.assertEqual(by_id[1], {"status": "pending", "pending": 1, "in_progress": 1,
+                                    "completed": 1, "total": 3})
+        self.assertEqual(by_id[2], {"status": "completed", "pending": 0, "in_progress": 0,
+                                    "completed": 1, "total": 1})
+        self.assertEqual(by_id[3], {"status": "none", "pending": 0, "in_progress": 0,
+                                    "completed": 0, "total": 0})
+        self.assertEqual(result["totals"]["treatments_pending"], 1)
+        self.assertEqual(result["totals"]["treatments_in_progress"], 1)
+        self.assertEqual(result["totals"]["treatments_completed"], 2)
+
+    def test_treatment_status_includes_current_issues_from_previous_days(self):
+        raw = {
+            "drivers": [driver(1)], "trips": [], "events": [], "active_starts": [], "positions": [],
+            "treatments": [{"driver_id": 1, "state": "pending"}],
+        }
+
+        result = build_tower(raw, NOW)
+
+        self.assertEqual(result["drivers"][0]["today"]["issues"], 0)
+        self.assertEqual(result["drivers"][0]["treatments"]["status"], "pending")
+        self.assertEqual(result["totals"]["treatments_pending"], 1)
+
     def test_day_start_uses_sao_paulo_midnight(self):
         self.assertEqual(day_start(NOW), datetime(2026, 11, 21, 3, 0, tzinfo=timezone.utc))
         # 01:00 UTC ainda é o dia anterior em São Paulo.
@@ -241,6 +281,37 @@ class TowerAPITest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(trail["points"]), 1)
 
+    def test_treatments_api_lists_updates_and_blocks_auditor_writes(self):
+        _, _, driver_token = self.prepare_route()
+        _, route = self.request("/api/driver/trip", token=driver_token, admin=False)
+        note_id = route["trip"]["notes"][0]["id"]
+        _, started = self.request(f"/api/driver/notes/{note_id}/start", {
+            "start_id": "inicio-tratativa-api", "started_at": datetime.now(timezone.utc).isoformat(),
+        }, token=driver_token, admin=False)
+        status, _ = self.request(f"/api/driver/notes/{note_id}/status", {
+            "event_id": "evento-tratativa-api", "status": "occurrence", "reason": "Avaria externa",
+            "occurrence_type": "general", "start_id": started["start_id"],
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+        }, token=driver_token, admin=False)
+        self.assertEqual(status, 200)
+
+        self.assertEqual(self.request("/api/admin/treatments", admin=False)[0], 401)
+        status, items = self.request("/api/admin/treatments")
+        self.assertEqual((status, items[0]["state"]), (200, "pending"))
+        status, updated = self.request("/api/admin/treatments/evento-tratativa-api", {
+            "state": "in_progress", "note": "Cliente acionado",
+        })
+        self.assertEqual((status, updated["state"]), (200, "in_progress"))
+
+        self.server.db.create_admin("auditor", "SenhaAuditorSegura2026!", "auditor")
+        _, login = self.request("/api/admin/login", {
+            "username": "auditor", "password": "SenhaAuditorSegura2026!",
+        }, admin=False)
+        self.assertEqual(self.request("/api/admin/treatments", token=login["token"], admin=False)[0], 200)
+        self.assertEqual(self.request("/api/admin/treatments/evento-tratativa-api", {
+            "state": "completed", "note": "Não permitido",
+        }, token=login["token"], admin=False)[0], 403)
+
     def test_tower_page_allows_only_map_origins(self):
         base = f"http://127.0.0.1:{self.server.server_port}"
         with urlopen(base + "/gestao", timeout=5) as response:
@@ -251,6 +322,8 @@ class TowerAPITest(unittest.TestCase):
         self.assertNotIn("'unsafe-inline'", csp)
         self.assertIn('integrity="sha256-', html)
         self.assertIn("towerMap", html)
+        self.assertIn('data-tab="treatments"', html)
+        self.assertIn('/assets/treatment-status.js', html)
         _, _, headers = self.request("/api/drivers", headers_out=True)
         self.assertNotIn("unpkg", headers["Content-Security-Policy"])
         with urlopen(base + "/assets/tower.css", timeout=5) as response:

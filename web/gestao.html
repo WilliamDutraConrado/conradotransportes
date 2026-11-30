@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#102a43">
   <meta name="description" content="DutraTracking: torre de controle da operação DutraLog, com mapa ao vivo da frota, entregas e ocorrências.">
-  <meta name="app-version" content="0.11.0-rc.3">
+  <meta name="app-version" content="0.11.0-rc.4">
   <title>DutraTracking • Torre de controle</title>
   <link rel="icon" href="/assets/dutralog-icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="/assets/dutralog-apple-touch-icon.png">
@@ -63,6 +63,7 @@
 
       <nav class="tower-tabs" aria-label="Seções do painel">
         <button type="button" class="tab is-active" data-tab="tower" aria-current="page">Torre de controle</button>
+        <button type="button" class="tab" data-tab="treatments">Tratativas</button>
         <button type="button" class="tab" data-tab="trips">Viagens</button>
         <button type="button" class="tab" data-tab="fleet">Frota</button>
         <button type="button" class="tab" data-tab="reports">Relatórios</button>
@@ -130,6 +131,21 @@
           <div id="dailyPerformance"></div>
           <p class="hint">Contagem desde 00:00 (horário de Brasília). Baixas estornadas não entram no resultado; a taxa de sucesso considera entregas sobre o total de baixas do dia.</p>
         </section>
+      </section>
+
+      <!-- TRATATIVAS -->
+      <section class="panel" data-panel="treatments" aria-label="Tratativas por motorista">
+        <div class="treatment-hero">
+          <div><span class="eyebrow">Gestão de ocorrências</span><h2>Tratativas por motorista</h2>
+            <p>Acompanhe recusas, faltas e ocorrências até a conclusão.</p></div>
+          <div id="treatmentSummary" class="treatment-summary" aria-live="polite"></div>
+        </div>
+        <section class="card treatment-toolbar">
+          <label>Motorista<select id="treatmentDriverFilter"><option value="all">Todos os motoristas</option></select></label>
+          <label>Situação<select id="treatmentStateFilter"><option value="all">Todas</option><option value="pending">Não iniciadas</option><option value="in_progress">Em tratamento</option><option value="completed">Concluídas</option></select></label>
+          <label>Buscar<input id="treatmentSearch" type="search" placeholder="NF-e, cliente ou motivo"></label>
+        </section>
+        <div id="treatmentList" class="treatment-list"></div>
       </section>
 
       <!-- VIAGENS -->
@@ -235,6 +251,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  <script src="/assets/treatment-status.js" defer></script>
   <script src="/assets/gestao.js" defer></script>
 </body>
 </html>

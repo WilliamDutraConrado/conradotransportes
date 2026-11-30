@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from conrado.store import (
-    BusinessError, DELIVERY_STATUSES, OCCURRENCE_TYPES, PRODUCT_TYPES, product_occurrence, REFUSAL_REASONS, ServiceUnavailable, client_timestamp,
+    BusinessError, DELIVERY_STATUSES, OCCURRENCE_TYPES, PRODUCT_TYPES, product_occurrence, REFUSAL_REASONS, ServiceUnavailable, TREATMENT_STATES, client_timestamp,
     invoice_sort_key, login_limit_keys, normalize_admin_role, normalize_admin_username,
     normalize_driver_pin, normalize_plate, normalized_location, normalized_quantity, occurrence_message,
     validated_position,
@@ -346,6 +346,45 @@ class PostgresStore:
                 item["active_start"] = active_starts_by_note.get(item["id"])
                 result_notes.append(item)
             return {**dict(trip), "notes": result_notes}
+
+    def issue_treatments(self, driver_id=None):
+        params = () if driver_id is None else (driver_id,)
+        driver_filter = "" if driver_id is None else " AND e.driver_id=%s"
+        with self.connection() as db:
+            rows = db.execute("""SELECT e.id AS event_id,e.driver_id,d.name AS driver,v.plate,
+                n.id AS note_id,n.number,n.recipient,n.city,t.id AS trip_id,t.label AS trip_label,
+                e.status,e.reason,e.occurrence_type,e.observation,e.created_at::text AS created_at,
+                e.completed_at::text AS completed_at,COALESCE(x.state,'pending') AS state,
+                COALESCE(x.note,'') AS note,x.updated_at::text AS updated_at,x.updated_by
+                FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
+                JOIN app.trips t ON t.id=n.trip_id JOIN app.drivers d ON d.id=e.driver_id
+                JOIN app.vehicles v ON v.id=t.vehicle_id
+                LEFT JOIN app.issue_treatments x ON x.event_id=e.id
+                WHERE e.status IN ('partial','refused','occurrence') AND n.status=e.status"""
+                + driver_filter + " ORDER BY e.created_at DESC,e.id", params).fetchall()
+            return self._plain(rows)
+
+    def update_issue_treatment(self, event_id, state, note, *, actor):
+        event_id, state, note = str(event_id), str(state), str(note or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9-]{12,90}", event_id):
+            raise BusinessError("Identificador da tratativa inválido")
+        if state not in TREATMENT_STATES:
+            raise BusinessError("Situação da tratativa inválida")
+        if len(note) > 1000:
+            raise BusinessError("Observação da tratativa muito longa")
+        with self.connection() as db:
+            event = db.execute("""SELECT e.note_id FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
+                WHERE e.id=%s AND e.status IN ('partial','refused','occurrence') AND n.status=e.status""",
+                (event_id,)).fetchone()
+            if not event:
+                raise BusinessError("Ocorrência vigente não encontrada")
+            db.execute("""INSERT INTO app.issue_treatments(event_id,state,note,updated_by)
+                VALUES(%s,%s,%s,%s) ON CONFLICT(event_id) DO UPDATE SET state=excluded.state,
+                note=excluded.note,updated_at=now(),updated_by=excluded.updated_by""",
+                (event_id, state, note, actor))
+            self._audit(db, actor, "issue_treatment_updated", "note", event["note_id"],
+                        {"event_id": event_id, "state": state})
+            return {"event_id": event_id, "state": state, "note": note, "updated_by": actor}
 
     def import_notes(self, trip_id, notes, *, actor="admin"):
         if not 1 <= len(notes) <= 300:
@@ -864,9 +903,11 @@ class PostgresStore:
                 GROUP BY t.id ORDER BY t.id""", (since,)).fetchall()
             events = db.execute("""SELECT e.id,e.driver_id,e.note_id,e.status,e.created_at,e.completed_at,
                 s.started_at,s.latitude,s.longitude,s.accuracy_m,
-                n.status AS note_status,n.number,n.recipient,n.city,n.trip_id
+                n.status AS note_status,n.number,n.recipient,n.city,n.trip_id,
+                COALESCE(x.state,'pending') AS treatment_state
                 FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
                 LEFT JOIN app.delivery_starts s ON s.id=e.start_id
+                LEFT JOIN app.issue_treatments x ON x.event_id=e.id
                 WHERE e.created_at>=%s ORDER BY e.created_at,e.id""", (since,)).fetchall()
             starts = db.execute("""SELECT s.driver_id,s.note_id,s.started_at,s.latitude,s.longitude,s.accuracy_m,
                 n.number,n.recipient,n.city
@@ -878,9 +919,13 @@ class PostgresStore:
                 positions = db.execute("""SELECT DISTINCT ON (driver_id) driver_id,latitude,longitude,
                     accuracy_m,speed_kmh,heading,recorded_at FROM app.driver_positions
                     WHERE received_at>=%s ORDER BY driver_id,received_at DESC,id DESC""", (since,)).fetchall()
+            treatments = db.execute("""SELECT e.driver_id,COALESCE(x.state,'pending') AS state
+                FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
+                LEFT JOIN app.issue_treatments x ON x.event_id=e.id
+                WHERE e.status IN ('partial','refused','occurrence') AND n.status=e.status""").fetchall()
             return {key: self._plain(rows) for key, rows in (
                 ("drivers", drivers), ("trips", trips), ("events", events),
-                ("active_starts", starts), ("positions", positions))}
+                ("active_starts", starts), ("positions", positions), ("treatments", treatments))}
 
     def driver_trail(self, driver_id, since):
         with self.connection() as db:

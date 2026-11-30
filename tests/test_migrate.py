@@ -92,6 +92,18 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual([params[0] for _, params in verification.executed],
                          ["delivery_starts", "delivery_events"])
 
+    def test_issue_treatments_migration_is_authorized_and_private(self):
+        migration, verification = Connection(), Connection(verification=True)
+        connections = iter((migration, verification))
+
+        apply_migration("postgresql://redacted", "010_issue_treatments",
+                        connect=lambda *_args, **_kwargs: next(connections))
+
+        sql = migration.executed[0][0]
+        self.assertIn("CREATE TABLE IF NOT EXISTS app.issue_treatments", sql)
+        self.assertIn("ENABLE ROW LEVEL SECURITY", sql)
+        self.assertEqual(verification.executed[0][1], ("issue_treatments",))
+
     def test_connection_error_does_not_leak_secret(self):
         def connect(*args, **kwargs):
             raise OSError("credencial-sensivel-simulada")

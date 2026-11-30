@@ -67,6 +67,7 @@ REFUSAL_REASONS = frozenset({"Pedido Duplicado", "Sem Pedido"} | set(json.loads(
 )))
 PRODUCT_TYPES = {"damage": "Avaria", "shortage": "Falta", "surplus": "Sobra"}
 OCCURRENCE_TYPES = frozenset({"general", "partial_shortage", *PRODUCT_TYPES})
+TREATMENT_STATES = frozenset({"pending", "in_progress", "completed"})
 
 
 def product_occurrence(items, selected, kind):
@@ -323,6 +324,11 @@ class Store:
                 occurrence_type TEXT NOT NULL DEFAULT '', observation TEXT NOT NULL DEFAULT '',
                 expected_quantity TEXT NOT NULL DEFAULT '', received_quantity TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS issue_treatments (
+                event_id TEXT PRIMARY KEY REFERENCES delivery_events(id) ON DELETE CASCADE,
+                state TEXT NOT NULL CHECK(state IN ('pending','in_progress','completed')),
+                note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, updated_by TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS delivery_starts (
                 id TEXT PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id),
@@ -957,6 +963,47 @@ class Store:
             encoded = base64.b64encode(row["content"]).decode()
             return {"data_url": f"data:{row['mime']};base64,{encoded}"}
 
+    def issue_treatments(self, driver_id: int | None = None) -> list[dict]:
+        params = () if driver_id is None else (driver_id,)
+        driver_filter = "" if driver_id is None else " AND e.driver_id=?"
+        with self.connection() as db:
+            rows = db.execute("""SELECT e.id AS event_id,e.driver_id,d.name AS driver,v.plate,
+                n.id AS note_id,n.number,n.recipient,n.city,t.id AS trip_id,t.label AS trip_label,
+                e.status,e.reason,e.occurrence_type,e.observation,e.created_at,e.completed_at,
+                COALESCE(x.state,'pending') AS state,COALESCE(x.note,'') AS note,
+                x.updated_at,x.updated_by
+                FROM delivery_events e JOIN notes n ON n.id=e.note_id
+                JOIN trips t ON t.id=n.trip_id JOIN drivers d ON d.id=e.driver_id
+                JOIN vehicles v ON v.id=t.vehicle_id
+                LEFT JOIN issue_treatments x ON x.event_id=e.id
+                WHERE e.status IN ('partial','refused','occurrence') AND n.status=e.status"""
+                + driver_filter + " ORDER BY e.created_at DESC,e.id", params).fetchall()
+            return [dict(row) for row in rows]
+
+    def update_issue_treatment(self, event_id: str, state: str, note: str, *, actor: str) -> dict:
+        event_id, state, note = str(event_id), str(state), str(note or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9-]{12,90}", event_id):
+            raise BusinessError("Identificador da tratativa inválido")
+        if state not in TREATMENT_STATES:
+            raise BusinessError("Situação da tratativa inválida")
+        if len(note) > 1000:
+            raise BusinessError("Observação da tratativa muito longa")
+        updated_at = now()
+        with self.connection() as db:
+            event = db.execute("""SELECT e.note_id FROM delivery_events e JOIN notes n ON n.id=e.note_id
+                WHERE e.id=? AND e.status IN ('partial','refused','occurrence') AND n.status=e.status""",
+                (event_id,)).fetchone()
+            if not event:
+                raise BusinessError("Ocorrência vigente não encontrada")
+            db.execute("""INSERT INTO issue_treatments(event_id,state,note,updated_at,updated_by)
+                VALUES(?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET state=excluded.state,
+                note=excluded.note,updated_at=excluded.updated_at,updated_by=excluded.updated_by""",
+                (event_id, state, note, updated_at, actor))
+            self._audit(db, actor, "issue_treatment_updated", "note", event["note_id"],
+                        {"event_id": event_id, "state": state})
+            return {"event_id": event_id, "state": state, "note": note,
+                    "updated_at": updated_at, "updated_by": actor}
+
     def record_delivery(self, driver_id: int, note_id: int, event_id: str, status: str, reason: str,
                         photo_base64: str | None = None, arrival_time: str = "", affected_item: str = "",
                         seller_name: str = "", *, start_id: str = "", completed_at: str = "",
@@ -1165,9 +1212,11 @@ class Store:
                 GROUP BY t.id ORDER BY t.id""", (since_iso,)).fetchall()
             events = db.execute("""SELECT e.id,e.driver_id,e.note_id,e.status,e.created_at,e.completed_at,
                 s.started_at,s.latitude,s.longitude,s.accuracy_m,
-                n.status AS note_status,n.number,n.recipient,n.city,n.trip_id
+                n.status AS note_status,n.number,n.recipient,n.city,n.trip_id,
+                COALESCE(x.state,'pending') AS treatment_state
                 FROM delivery_events e JOIN notes n ON n.id=e.note_id
                 LEFT JOIN delivery_starts s ON s.id=e.start_id
+                LEFT JOIN issue_treatments x ON x.event_id=e.id
                 WHERE e.created_at>=? ORDER BY e.created_at,e.id""", (since_iso,)).fetchall()
             starts = db.execute("""SELECT s.driver_id,s.note_id,s.started_at,s.latitude,s.longitude,s.accuracy_m,
                 n.number,n.recipient,n.city
@@ -1178,9 +1227,13 @@ class Store:
                 p.heading,p.recorded_at FROM driver_positions p
                 WHERE p.id IN (SELECT MAX(id) FROM driver_positions WHERE received_at>=?
                                GROUP BY driver_id)""", (since_iso,)).fetchall()
+            treatments = db.execute("""SELECT e.driver_id,COALESCE(x.state,'pending') AS state
+                FROM delivery_events e JOIN notes n ON n.id=e.note_id
+                LEFT JOIN issue_treatments x ON x.event_id=e.id
+                WHERE e.status IN ('partial','refused','occurrence') AND n.status=e.status""").fetchall()
             return {key: [dict(row) for row in rows] for key, rows in (
                 ("drivers", drivers), ("trips", trips), ("events", events),
-                ("active_starts", starts), ("positions", positions))}
+                ("active_starts", starts), ("positions", positions), ("treatments", treatments))}
 
     def driver_trail(self, driver_id: int, since: datetime) -> list[dict]:
         since_iso = since.astimezone(timezone.utc).isoformat()

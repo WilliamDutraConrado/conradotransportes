@@ -4,6 +4,7 @@ let token = sessionStorage.getItem("conradoAdminSession") || "";
 let currentUser = null;
 let driversCache = [];
 let serverReachable = navigator.onLine;
+let treatmentsCache = [];
 
 const $ = id => document.getElementById(id);
 const safe = value => String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -340,8 +341,10 @@ function renderFleet(drivers) {
       ? `<span class="fleet-sub">Descarregando NF-e ${safe(driver.active_service.number)} • ${safe(driver.active_service.recipient)} • ${safe(durationLabel(driver.active_service.elapsed_seconds))}</span>` : "";
     const progress = trip
       ? `<div class="fleet-progress"><progress class="bar" max="${trip.notes || 1}" value="${done}"></progress><span>${done}/${trip.notes} NF-e</span></div>` : "";
+    const treatment = driver.treatments || { status: "none", total: 0 };
+    const treatmentBadge = `<span class="treatment-badge treatment-${safe(treatment.status)}"><i aria-hidden="true"></i>${safe(DutraTreatmentStatus.label(treatment.status))}${treatment.total ? ` • ${treatment.total}` : ""}</span>`;
     return `<button type="button" class="fleet-item status-${safe(driver.status)}${tower.selected === driver.driver_id ? " is-selected" : ""}" data-driver-id="${driver.driver_id}">
-      <div class="fleet-head"><strong>${safe(driver.name)}</strong><span class="plate">${safe(driver.plate)}</span></div>
+      <div class="fleet-head"><strong>${safe(driver.name)}</strong><span class="plate">${safe(driver.plate)}</span></div>${treatmentBadge}
       <span class="fleet-sub"><span class="status-pill status-${safe(driver.status)}">${safe(STATUS_TEXT[driver.status] || driver.status)}</span> ${safe(signalText(driver))}${driver.position?.speed_kmh != null ? ` • ${Math.round(driver.position.speed_kmh)} km/h` : ""}</span>
       ${trip ? `<span class="fleet-sub">${safe(trip.label)}</span>` : ""}
       ${progress}
@@ -349,6 +352,50 @@ function renderFleet(drivers) {
       ${service}
     </button>`;
   }).join("");
+}
+
+function treatmentStateClass(state) { return `treatment-${state || "pending"}`; }
+
+function renderTreatments() {
+  const driver = $("treatmentDriverFilter").value;
+  const state = $("treatmentStateFilter").value;
+  const search = $("treatmentSearch").value.trim().toLocaleLowerCase("pt-BR");
+  const visible = treatmentsCache.filter(item =>
+    (driver === "all" || String(item.driver_id) === driver) &&
+    (state === "all" || item.state === state) &&
+    (!search || `${item.number} ${item.recipient} ${item.reason} ${item.driver}`.toLocaleLowerCase("pt-BR").includes(search))
+  );
+  const summary = DutraTreatmentStatus.summarize(treatmentsCache);
+  $("treatmentSummary").innerHTML = [
+    [summary.pending, "Não iniciadas", "pending"], [summary.in_progress, "Em tratamento", "in_progress"],
+    [summary.completed, "Concluídas", "completed"]
+  ].map(([value, label, kind]) => `<div class="${treatmentStateClass(kind)}"><strong>${value}</strong><span>${label}</span></div>`).join("");
+  if (!visible.length) {
+    $("treatmentList").innerHTML = '<div class="card empty">Nenhuma tratativa encontrada para os filtros selecionados.</div>';
+    return;
+  }
+  const canWrite = currentUser && ["admin", "operator"].includes(currentUser.role);
+  $("treatmentList").innerHTML = visible.map(item => `<article class="card treatment-card ${treatmentStateClass(item.state)}" data-event-id="${safe(item.event_id)}">
+    <header><div><span class="treatment-badge ${treatmentStateClass(item.state)}"><i aria-hidden="true"></i>${safe(DutraTreatmentStatus.label(item.state))}</span><h3>${safe(item.driver)} <span class="plate">${safe(item.plate)}</span></h3></div><time>${safe(timeLabel(item.completed_at || item.created_at))}</time></header>
+    <div class="treatment-facts"><span><b>NF-e</b>${safe(item.number)}</span><span><b>Cliente</b>${safe(item.recipient)}</span><span><b>Viagem</b>${safe(item.trip_label)}</span><span><b>Tipo</b>${safe(statusLabel(item.status))}</span></div>
+    <p class="treatment-reason"><b>Motivo:</b> ${safe(item.reason || item.observation || "Sem detalhe informado")}</p>
+    <form class="treatment-form${canWrite ? "" : " is-readonly"}">
+      <label>Situação<select name="state" ${canWrite ? "" : "disabled"}><option value="pending" ${item.state === "pending" ? "selected" : ""}>Não iniciada</option><option value="in_progress" ${item.state === "in_progress" ? "selected" : ""}>Em tratamento</option><option value="completed" ${item.state === "completed" ? "selected" : ""}>Concluída</option></select></label>
+      <label class="treatment-note">Observação<textarea name="note" maxlength="1000" rows="2" ${canWrite ? "" : "readonly"} placeholder="Registre contato, providência ou solução">${safe(item.note)}</textarea></label>
+      ${canWrite ? '<button type="submit">Salvar tratativa</button>' : '<span class="hint">Consulta somente</span>'}
+    </form>
+  </article>`).join("");
+}
+
+async function loadTreatments() {
+  treatmentsCache = await api("/api/admin/treatments");
+  const selected = $("treatmentDriverFilter").value;
+  const drivers = [...new Map(treatmentsCache.map(item => [item.driver_id, item])).values()]
+    .sort((a, b) => a.driver.localeCompare(b.driver, "pt-BR"));
+  $("treatmentDriverFilter").innerHTML = '<option value="all">Todos os motoristas</option>' + drivers.map(item =>
+    `<option value="${item.driver_id}">${safe(item.driver)} • ${safe(item.plate)}</option>`).join("");
+  if (drivers.some(item => String(item.driver_id) === selected)) $("treatmentDriverFilter").value = selected;
+  renderTreatments();
 }
 
 function renderAlerts(alerts) {
@@ -604,6 +651,24 @@ document.querySelector(".tower-tabs").addEventListener("click", event => {
   if (tab) showTab(tab.dataset.tab);
 });
 
+$("treatmentDriverFilter").addEventListener("change", renderTreatments);
+$("treatmentStateFilter").addEventListener("change", renderTreatments);
+$("treatmentSearch").addEventListener("input", renderTreatments);
+$("treatmentList").addEventListener("submit", async event => {
+  const form = event.target.closest(".treatment-form");
+  if (!form) return;
+  event.preventDefault();
+  const card = form.closest("[data-event-id]");
+  const button = form.querySelector("button");
+  setBusy(button, true);
+  try {
+    await api(`/api/admin/treatments/${card.dataset.eventId}`, Object.fromEntries(new FormData(form)));
+    await Promise.all([loadTreatments(), loadTower()]);
+    feedback("Tratativa atualizada com sucesso.");
+  } catch (error) { feedback(error.message, true); }
+  finally { setBusy(button, false); }
+});
+
 $("fleetList").addEventListener("click", event => {
   const item = event.target.closest("[data-driver-id]");
   if (item) selectDriver(Number(item.dataset.driverId));
@@ -648,9 +713,9 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function refresh() {
-  const [identity, drivers, trips, summary, productivity, towerData] = await Promise.all([
+  const [identity, drivers, trips, summary, productivity, towerData, treatments] = await Promise.all([
     api("/api/admin/me"), api("/api/drivers"), api("/api/trips"), api("/api/summary"), api("/api/productivity"),
-    api("/api/admin/tower")
+    api("/api/admin/tower"), api("/api/admin/treatments")
   ]);
   currentUser = identity;
   applyPermissions();
@@ -659,6 +724,12 @@ async function refresh() {
   renderProductivity(productivity);
   renderDrivers(drivers);
   renderTrips(trips);
+  treatmentsCache = treatments;
+  const treatmentDrivers = [...new Map(treatments.map(item => [item.driver_id, item])).values()]
+    .sort((a, b) => a.driver.localeCompare(b.driver, "pt-BR"));
+  $("treatmentDriverFilter").innerHTML = '<option value="all">Todos os motoristas</option>' + treatmentDrivers.map(item =>
+    `<option value="${item.driver_id}">${safe(item.driver)} • ${safe(item.plate)}</option>`).join("");
+  renderTreatments();
   await loadAdminUsers();
   await loadDiagnostics();
 }

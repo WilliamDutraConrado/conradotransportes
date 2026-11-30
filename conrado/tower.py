@@ -101,6 +101,9 @@ def build_tower(raw: dict, moment: datetime | None = None) -> dict:
     for start in raw.get("active_starts", []):
         starts_by_driver.setdefault(start["driver_id"], []).append(start)
     positions = {position["driver_id"]: position for position in raw.get("positions", [])}
+    treatments_by_driver: dict[int, list[dict]] = {}
+    for treatment in raw.get("treatments", []):
+        treatments_by_driver.setdefault(treatment["driver_id"], []).append(treatment)
 
     drivers, alerts, delivery_points, timeline = [], [], [], []
     service_durations: list[int] = []
@@ -115,6 +118,21 @@ def build_tower(raw: dict, moment: datetime | None = None) -> dict:
         effective = _effective_events(all_events)
         delivered = [event for event in effective if event["status"] == "delivered"]
         issues = [event for event in effective if event["status"] in ISSUE_STATUSES]
+        treatment_counts = {state: 0 for state in ("pending", "in_progress", "completed")}
+        treatment_source = treatments_by_driver.get(driver_id, []) if "treatments" in raw else issues
+        for event in treatment_source:
+            state = event.get("state") or event.get("treatment_state") or "pending"
+            if state not in treatment_counts:
+                state = "pending"
+            treatment_counts[state] += 1
+        if treatment_counts["pending"]:
+            treatment_status = "pending"
+        elif treatment_counts["in_progress"]:
+            treatment_status = "in_progress"
+        elif treatment_counts["completed"]:
+            treatment_status = "completed"
+        else:
+            treatment_status = "none"
         durations = [value for value in (seconds_between(event.get("started_at"), event.get("completed_at") or event.get("created_at"))
                                          for event in effective) if value is not None]
         service_durations.extend(durations)
@@ -185,6 +203,10 @@ def build_tower(raw: dict, moment: datetime | None = None) -> dict:
             "vehicle_type": driver.get("vehicle_type", ""), "status": status,
             "trip": trip_payload, "position": position, "signal_age_seconds": signal_age,
             "active_service": active_service,
+            "treatments": {
+                "status": treatment_status, **treatment_counts,
+                "total": sum(treatment_counts.values()),
+            },
             "today": {
                 "delivered": len(delivered), "issues": len(issues), "done": done,
                 "success_rate": round(100 * len(delivered) / done, 1) if done else None,
@@ -262,6 +284,9 @@ def build_tower(raw: dict, moment: datetime | None = None) -> dict:
             "notes_in_route": sum(item["trip"]["notes"] for item in en_route),
             "success_rate": round(100 * delivered_total / done_total, 1) if done_total else None,
             "avg_service_seconds": round(sum(service_durations) / len(service_durations)) if service_durations else None,
+            "treatments_pending": sum(item["treatments"]["pending"] for item in drivers),
+            "treatments_in_progress": sum(item["treatments"]["in_progress"] for item in drivers),
+            "treatments_completed": sum(item["treatments"]["completed"] for item in drivers),
         },
         "drivers": drivers,
         "alerts": alerts,

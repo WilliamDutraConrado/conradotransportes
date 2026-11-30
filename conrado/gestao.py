@@ -39,6 +39,7 @@ TOWER_CSP = (f"default-src 'self'; script-src 'self' {MAP_SCRIPT_ORIGIN}; style-
 STATIC_ROUTES = {
     "/assets/app.css": ("web/assets/app.css", "text/css; charset=utf-8", "no-cache"),
     "/assets/tower.css": ("web/assets/tower.css", "text/css; charset=utf-8", "no-cache"),
+    "/assets/treatment-status.js": ("web/assets/treatment-status.js", "text/javascript; charset=utf-8", "no-cache"),
     "/assets/gestao.js": ("web/assets/gestao.js", "text/javascript; charset=utf-8", "no-cache"),
     "/assets/motorista.js": ("web/assets/motorista.js", "text/javascript; charset=utf-8", "no-cache"),
     "/assets/delivery-form.js": ("web/assets/delivery-form.js", "text/javascript; charset=utf-8", "no-cache"),
@@ -300,6 +301,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, self.server.db.driver_productivity())
         elif self.path == "/api/admin/tower":
             self._json(200, build_tower(self.server.db.tower_raw(day_start())))
+        elif self.path == "/api/admin/treatments":
+            self._json(200, self.server.db.issue_treatments())
         elif (match := re.fullmatch(r"/api/admin/tower/drivers/(\d+)/trail", self.path)):
             points = self.server.db.driver_trail(int(match.group(1)), day_start())
             self._json(200, {"driver_id": int(match.group(1)), "points": downsample(points)})
@@ -439,6 +442,14 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 result = self.server.db.create_admin(
                     body["username"], body["password"], body.get("role", "operator"),
+                    actor=admin_context["actor"],
+                )
+            elif (match := re.fullmatch(r"/api/admin/treatments/([A-Za-z0-9-]{12,90})", self.path)):
+                if admin_context["role"] not in ("admin", "operator"):
+                    self._json(403, {"erro": "Perfil sem permissão para atualizar tratativas"})
+                    return
+                result = self.server.db.update_issue_treatment(
+                    match.group(1), body.get("state", ""), body.get("note", ""),
                     actor=admin_context["actor"],
                 )
             elif (match := re.fullmatch(r"/api/admin/users/(\d+)/access", self.path)):

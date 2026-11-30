@@ -30,6 +30,9 @@ MIGRATIONS = {
     "008_driver_positions": (
         ROOT / "infra" / "supabase" / "008_driver_positions.sql", ("driver_positions",),
     ),
+    "010_issue_treatments": (
+        ROOT / "infra" / "supabase" / "010_issue_treatments.sql", ("issue_treatments",),
+    ),
 }
 
 
