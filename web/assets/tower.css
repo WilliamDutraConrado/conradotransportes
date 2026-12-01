@@ -276,3 +276,8 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
 
 .tower-main > .map-card { padding: 0; overflow: hidden; }
 .map-card .tower-map { display: block; width: 100%; border: 0; border-radius: 0; }
+
+button.delivery-dot { min-height: 0; min-width: 0; padding: 0; border: 0; }
+#deliveryHistory { width: min(92vw, 36rem); max-height: 80vh; overflow: auto; }
+
+.tower-search { width: 100%; margin-bottom: 12px; }

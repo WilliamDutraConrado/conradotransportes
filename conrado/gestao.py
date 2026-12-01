@@ -244,11 +244,13 @@ class Handler(BaseHTTPRequestHandler):
                 headers["Service-Worker-Allowed"] = "/"
             self._respond(200, (ROOT / relative).read_bytes(), content_type, headers)
             return
-        if self.path == "/api/driver/trip":
+        if self.path in ("/api/driver/trip", "/api/driver/replies"):
             token = self.headers.get("Authorization", "").removeprefix("Bearer ")
             driver_id = self.server.db.driver_by_token(token)
             if not driver_id:
                 self._json(401, {"erro": "Sessão do motorista inválida ou expirada"})
+            elif self.path == "/api/driver/replies":
+                self._json(200, self.server.db.driver_replies(driver_id))
             else:
                 self._json(200, {"trip": self.server.db.driver_trip(driver_id)})
             return
@@ -449,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(403, {"erro": "Perfil sem permissão para atualizar tratativas"})
                     return
                 result = self.server.db.update_issue_treatment(
-                    match.group(1), body.get("state", ""), body.get("note", ""),
+                    match.group(1), body.get("state", ""), body.get("note", ""), reply=body.get("reply", ""),
                     actor=admin_context["actor"],
                 )
             elif (match := re.fullmatch(r"/api/admin/users/(\d+)/access", self.path)):
