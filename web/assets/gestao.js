@@ -319,11 +319,13 @@ function renderPlateBoard(notes) {
     else if (note.treatment === "pending" && ["partial", "occurrence", "refused"].includes(note.status)) state = "requested";
     else if (note.status === "delivered" || note.status === "refused") state = note.status;
     const label = `NF-e ${note.number} · ${note.recipient} · ${deliveryLabels[state]}`;
-    if (!plates.has(note.plate)) plates.set(note.plate, []);
-    plates.get(note.plate).push(deliveryDot(state, label, note));
+    if (!plates.has(note.plate)) plates.set(note.plate, { delivered: [], remaining: [] });
+    const group = plates.get(note.plate);
+    const dots = state === "delivered" ? group.delivered : group.remaining;
+    dots.push(deliveryDot(state, label, note));
   }
   $("plateRows").innerHTML = Array.from(plates, ([plate, dots]) =>
-    `<div class="plate-row"><strong>${safe(plate)}</strong><div class="plate-dots">${dots.join("")}</div></div>`
+    `<div class="plate-row"><strong>${safe(plate)}</strong><div class="plate-dots">${dots.delivered.join("")}${dots.remaining.join("")}</div></div>`
   ).join("") || "<p>Nenhuma entrega nas viagens em rota ou encerradas hoje.</p>";
 }
 
