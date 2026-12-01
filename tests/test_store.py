@@ -95,6 +95,37 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(summary["notes"]["pending"], 0)
         self.assertEqual(summary["notes"]["occurrence"], 1)
 
+    def test_tratativa_legada_inicia_pendente_e_registra_atualizacao_auditada(self):
+        trip = self.db.create_trip(self.driver["vehicle_id"], "Rota com tratativa")
+        self.db.import_notes(trip["trip_id"], [parse_nfe(xml("1" * 44), REGEX)])
+        self.db.release_trip(trip["trip_id"])
+        note_id = self.db.driver_trip(self.driver["driver_id"])["notes"][0]["id"]
+        start_id = self.start_note(note_id, "tratativa")
+        self.db.record_delivery(
+            self.driver["driver_id"], note_id, "evento-tratativa-01", "occurrence", "Avaria",
+            start_id=start_id, completed_at=datetime.now(timezone.utc).isoformat(), occurrence_type="general",
+        )
+
+        legacy = self.db.issue_treatments()
+        self.assertEqual((legacy[0]["state"], legacy[0]["event_id"]), ("pending", "evento-tratativa-01"))
+        updated = self.db.update_issue_treatment(
+            "evento-tratativa-01", "in_progress", "Contato com o cliente iniciado", actor="admin:7",
+        )
+
+        self.assertEqual(updated["state"], "in_progress")
+        self.assertEqual(updated["note"], "Contato com o cliente iniciado")
+        self.assertEqual(self.db.issue_treatments(self.driver["driver_id"])[0]["state"], "in_progress")
+        with self.db.connection() as db:
+            audit = db.execute("SELECT actor,event FROM audit WHERE event='issue_treatment_updated'").fetchone()
+        self.assertEqual(dict(audit), {"actor": "admin:7", "event": "issue_treatment_updated"})
+
+    def test_tratativa_rejeita_estado_evento_e_observacao_invalidos(self):
+        for event_id, state, note in (("inexistente-123", "completed", "ok"),
+                                      ("evento-valido-123", "unknown", "ok"),
+                                      ("evento-valido-123", "pending", "x" * 1001)):
+            with self.subTest(event_id=event_id, state=state), self.assertRaises(BusinessError):
+                self.db.update_issue_treatment(event_id, state, note, actor="admin:1")
+
     def test_produtividade_separa_entregas_pendencias_e_ocorrencias(self):
         trip = self.db.create_trip(self.driver["vehicle_id"], "Rota de produtividade")
         self.db.import_notes(trip["trip_id"], [parse_nfe(xml("1" * 44), REGEX), parse_nfe(xml("2" * 44), REGEX)])

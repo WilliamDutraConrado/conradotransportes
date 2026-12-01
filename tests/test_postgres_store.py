@@ -34,6 +34,25 @@ class FakePostgres(PostgresStore):
 
 
 class PostgresStoreTests(unittest.TestCase):
+    def test_issue_treatments_uses_app_schema_and_defaults_to_pending(self):
+        store = FakePostgres([[{"event_id": "evento-123456789", "state": "pending"}]])
+
+        result = store.issue_treatments(4)
+
+        self.assertEqual(result[0]["state"], "pending")
+        self.assertIn("app.issue_treatments", store.calls[0][0])
+        self.assertEqual(store.calls[0][1], (4,))
+
+    def test_update_issue_treatment_upserts_and_audits(self):
+        store = FakePostgres([{"note_id": 8}, None, None])
+
+        result = store.update_issue_treatment(
+            "evento-123456789", "completed", "Resolvida", actor="admin:2",
+        )
+
+        self.assertEqual(result["state"], "completed")
+        self.assertIn("INSERT INTO app.issue_treatments", store.calls[1][0])
+        self.assertIn("INSERT INTO app.audit", store.calls[2][0])
     def test_constructor_requires_private_storage(self):
         with self.assertRaises(ValueError):
             PostgresStore("postgresql://placeholder", None)

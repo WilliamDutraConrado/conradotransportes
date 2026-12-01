@@ -48,6 +48,17 @@
 .panel:not(.is-active) { display: none; }
 
 /* KPIs */
+.tracking-overview { display: grid; grid-template-columns: 1fr 1.5fr; align-items: center; gap: 20px; padding: clamp(16px, 3vw, 28px); margin-bottom: 18px; border-radius: 16px; background: var(--navy); color: white; }
+.tracking-overview h2 { margin: 0 0 12px; color: inherit; }
+.tracking-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tracking-counts div { padding: 10px; border-radius: 8px; border-top: 3px solid #ff8288; background: #ffffff16; overflow-wrap: anywhere; }
+.tracking-counts div:nth-child(2) { border-color: #ffd06a; }
+.tracking-counts div:nth-child(3) { border-color: #72e0aa; }
+.tracking-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; }
+@media (max-width: 760px) {
+  .tracking-overview { grid-template-columns: minmax(0, 1fr); }
+  .tracking-counts dt { font-size: .8rem; }
+}
 .tower-kpis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .tower-kpi {
   position: relative; overflow: hidden;
@@ -142,6 +153,12 @@
 .fleet-item.status-finished { border-left-color: var(--st-finished); }
 .fleet-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .fleet-head strong { color: var(--navy); font-size: .98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.treatment-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: #52697c; font-size: .75rem; font-weight: 800; }
+.treatment-badge i { width: 10px; height: 10px; border-radius: 50%; background: #9aaab7; box-shadow: 0 0 0 3px #9aaab722; }
+.treatment-pending .treatment-badge i, .treatment-badge.treatment-pending i { background: #d64545; box-shadow: 0 0 0 3px #d6454522; animation: treatment-pulse 1.25s ease-in-out infinite; }
+.treatment-in_progress .treatment-badge i, .treatment-badge.treatment-in_progress i { background: #e4a11b; box-shadow: 0 0 0 3px #e4a11b22; }
+.treatment-completed .treatment-badge i, .treatment-badge.treatment-completed i { background: #22995f; box-shadow: 0 0 0 3px #22995f22; }
+@keyframes treatment-pulse { 50% { transform: scale(1.35); box-shadow: 0 0 0 7px #d6454508; } }
 .plate { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .8rem; font-weight: 700; color: #33536b; background: #eef3f7; padding: 1px 6px; border-radius: 5px; }
 .fleet-sub { display: block; margin-top: 3px; color: var(--muted); font-size: .8rem; }
 .fleet-progress { display: flex; align-items: center; gap: 8px; margin: 9px 0 6px; font-size: .78rem; color: #46657e; }
@@ -196,6 +213,33 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
 .inline-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .inline-form label { margin: 0; }
 
+/* Tratativas */
+.treatment-hero { display: flex; justify-content: space-between; gap: 24px; align-items: end; margin: 8px 0 18px; }
+.treatment-hero h2 { margin: 2px 0; color: var(--navy); }
+.treatment-hero p { margin: 0; color: var(--muted); }
+.treatment-summary { display: grid; grid-template-columns: repeat(3, minmax(110px, 1fr)); gap: 10px; }
+.treatment-summary > div { border: 1px solid var(--line); border-top: 4px solid #9aaab7; background: #fff; border-radius: 12px; padding: 10px 14px; }
+.treatment-summary > .treatment-pending { border-top-color: #d64545; }
+.treatment-summary > .treatment-in_progress { border-top-color: #e4a11b; }
+.treatment-summary > .treatment-completed { border-top-color: #22995f; }
+.treatment-summary strong { display: block; color: var(--navy); font-size: 1.45rem; }
+.treatment-summary span { color: var(--muted); font-size: .76rem; font-weight: 700; }
+.treatment-toolbar { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 12px; align-items: end; }
+.treatment-toolbar label, .treatment-form label { margin: 0; }
+.treatment-list { display: grid; gap: 14px; }
+.treatment-card { border-left: 5px solid #d64545; }
+.treatment-card.treatment-in_progress { border-left-color: #e4a11b; }
+.treatment-card.treatment-completed { border-left-color: #22995f; }
+.treatment-card header { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.treatment-card h3 { margin: 6px 0 0; color: var(--navy); }
+.treatment-card time { color: var(--muted); font-size: .8rem; }
+.treatment-facts { display: grid; grid-template-columns: .7fr 1.5fr 1fr 1fr; gap: 10px; margin: 14px 0; }
+.treatment-facts span { background: #f3f7fa; border-radius: 9px; padding: 8px 10px; color: #33536b; }
+.treatment-facts b { display: block; color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; }
+.treatment-reason { color: #29485f; }
+.treatment-form { display: grid; grid-template-columns: 190px minmax(260px, 1fr) auto; gap: 12px; align-items: end; border-top: 1px solid var(--line); padding-top: 12px; }
+.treatment-form textarea { resize: vertical; min-height: 46px; }
+
 @media (max-width: 1280px) {
   .tower-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -210,7 +254,11 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
   .tower-map { height: 360px; }
   .tower-strip { position: static; }
   .tower-kpi strong { font-size: 1.45rem; }
+  .treatment-hero { display: block; }
+  .treatment-summary { margin-top: 14px; grid-template-columns: repeat(3, 1fr); }
+  .treatment-toolbar, .treatment-form, .treatment-facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .live-indicator::before { animation: none; }
+  .treatment-badge i { animation: none !important; }
 }
