@@ -3,7 +3,6 @@
 let token = sessionStorage.getItem("conradoAdminSession") || "";
 let currentUser = null;
 let driversCache = [];
-let serverReachable = navigator.onLine;
 let treatmentsCache = [];
 
 const $ = id => document.getElementById(id);
@@ -34,27 +33,13 @@ async function api(path, data) {
       headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
       ...(data === undefined ? {} : { body: JSON.stringify(data) })
     });
-    serverReachable = true;
-    updateNetworkStatus();
   } catch (_) {
-    serverReachable = false;
-    updateNetworkStatus();
     throw new Error("Sem conexão com o servidor.");
   }
   let value = {};
   try { value = await response.json(); } catch (_) {}
   if (!response.ok) throw new Error(value.erro || "Não foi possível concluir a operação.");
   return value;
-}
-
-function updateNetworkStatus() {
-  const online = navigator.onLine && serverReachable;
-  $("networkStatus").className = `chip ${online ? "online" : "offline"}`;
-  $("networkStatus").textContent = online ? "Servidor disponível" : "Sem conexão";
-}
-
-function roleLabel(role) {
-  return { admin: "Administrador", operator: "Operador", auditor: "Auditor" }[role] || role;
 }
 
 function statusLabel(status) {
@@ -73,10 +58,6 @@ function applyPermissions() {
   document.querySelectorAll(".audit-only").forEach(element => {
     element.hidden = !currentUser || !["admin", "auditor"].includes(currentUser.role);
   });
-  $("roleSummary").textContent = currentUser ? roleLabel(currentUser.role) : "";
-  $("roleSummary").className = `tag role-${currentUser?.role || "auditor"}`;
-  $("adminIdentity").textContent = currentUser ? `${currentUser.username} • ${roleLabel(currentUser.role)}` : "";
-  $("adminIdentity").className = `tag role-${currentUser?.role || "auditor"}`;
 }
 
 function renderDiagnostics(data) {
@@ -290,12 +271,6 @@ function rateClass(value) {
 
 function initials(name) {
   return String(name || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
-}
-
-function setLiveStatus(state, text) {
-  const element = $("liveStatus");
-  element.className = `live-indicator${state === "paused" ? " is-paused" : ""}${state === "error" ? " is-error" : ""}`;
-  element.textContent = text;
 }
 
 function renderTowerKpis(totals) {
@@ -604,7 +579,6 @@ function renderTower(data) {
   renderTimeline(data.timeline);
   renderDailyPerformance(data.drivers);
   renderMap(data);
-  $("lastUpdate").textContent = `Atualizado às ${new Date(data.generated_at).toLocaleTimeString("pt-BR")}`;
 }
 
 async function loadTower() {
@@ -612,10 +586,6 @@ async function loadTower() {
   tower.loading = true;
   try {
     renderTower(await api("/api/admin/tower"));
-    setLiveStatus($("autoRefresh").checked ? "live" : "paused", $("autoRefresh").checked ? "Ao vivo" : "Pausado");
-  } catch (error) {
-    setLiveStatus("error", "Falha na atualização");
-    throw error;
   } finally {
     tower.loading = false;
   }
@@ -624,11 +594,7 @@ async function loadTower() {
 function scheduleTower() {
   clearInterval(tower.timer);
   tower.timer = null;
-  if (!currentUser || !$("autoRefresh").checked) {
-    setLiveStatus("paused", "Pausado");
-    return;
-  }
-  setLiveStatus("live", "Ao vivo");
+  if (!currentUser) return;
   tower.timer = setInterval(() => {
     if (document.visibilityState !== "visible") return;
     loadTower().catch(() => {});
@@ -649,9 +615,24 @@ function showTab(name) {
   }, 0);
 }
 
+function setMenuOpen(open) {
+  $("trackingMenu").hidden = !open;
+  $("workspace").classList.toggle("menu-open", open);
+  $("toggleMenu").setAttribute("aria-expanded", String(open));
+  $("toggleMenu").textContent = open ? "Ocultar menu" : "Abrir menu";
+  if (tower.map) requestAnimationFrame(() => tower.map.invalidateSize());
+}
+
+$("toggleMenu").addEventListener("click", () => setMenuOpen($("trackingMenu").hidden));
+
 document.querySelector(".tower-tabs").addEventListener("click", event => {
   const tab = event.target.closest(".tab");
-  if (tab) showTab(tab.dataset.tab);
+  if (!tab) return;
+  showTab(tab.dataset.tab);
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    setMenuOpen(false);
+    $("toggleMenu").focus();
+  }
 });
 
 $("treatmentDriverFilter").addEventListener("change", renderTreatments);
@@ -715,9 +696,8 @@ $("expandMap").addEventListener("click", event => {
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && $("mapCard").classList.contains("is-expanded")) $("expandMap").click();
 });
-$("autoRefresh").addEventListener("change", scheduleTower);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && currentUser && $("autoRefresh").checked) loadTower().catch(() => {});
+  if (document.visibilityState === "visible" && currentUser) loadTower().catch(() => {});
 });
 
 async function refresh() {
@@ -794,13 +774,8 @@ $("adminLogout").addEventListener("click", async () => {
   $("workspace").hidden = true;
   $("accessBox").hidden = false;
   $("sessionHeader").hidden = true;
+  setMenuOpen(false);
   feedback("Sessão administrativa encerrada.");
-});
-
-$("refreshButton").addEventListener("click", async () => {
-  setBusy($("refreshButton"), true);
-  try { await refresh(); feedback("Indicadores atualizados."); } catch (error) { feedback(error.message, true); }
-  finally { setBusy($("refreshButton"), false); }
 });
 
 $("refreshDiagnostics").addEventListener("click", async () => {
@@ -920,11 +895,8 @@ $("adminUsers").addEventListener("click", async event => {
 });
 
 $("closeDetail").addEventListener("click", () => { $("detailBox").hidden = true; });
-window.addEventListener("online", updateNetworkStatus);
-window.addEventListener("offline", updateNetworkStatus);
 
 async function start() {
-  updateNetworkStatus();
   if (!token) return;
   try { await enterWorkspace(); } catch (_) { setToken(""); }
 }
