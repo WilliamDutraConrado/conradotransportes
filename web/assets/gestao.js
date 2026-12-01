@@ -205,20 +205,30 @@ async function showTrip(id) {
 }
 
 async function viewEvidence(eventId) {
-  const access = await api(`/api/evidence/${encodeURIComponent(eventId)}/access`);
-  const target = access.url || access.data_url;
-  if (!target || (!target.startsWith("https://") && !target.startsWith("data:image/"))) throw new Error("Endereço de evidência inválido.");
-  const box = document.createElement("div");
-  box.className = "ok";
-  box.textContent = access.expires_in ? "Acesso liberado por cinco minutos. " : "Canhoto local disponível. ";
-  const link = document.createElement("a");
-  link.href = target;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "Abrir fotografia";
-  box.appendChild(link);
-  $("feedback").replaceChildren(box);
+  const dialog = $("evidenceDialog");
+  const body = $("evidenceBody");
+  body.textContent = "Carregando fotografia…";
+  dialog.dataset.eventId = eventId;
+  if (!dialog.open) dialog.showModal();
+  try {
+    const access = await api(`/api/evidence/${encodeURIComponent(eventId)}/access`);
+    if (!dialog.open || dialog.dataset.eventId !== eventId) return;
+    const target = access.url || access.data_url;
+    if (!target || (!target.startsWith("https://") && !target.startsWith("data:image/"))) throw new Error("Endereço de evidência inválido.");
+    const photo = document.createElement("img");
+    photo.alt = "Fotografia da entrega";
+    photo.style.cssText = "display:block;max-width:100%;max-height:70vh;object-fit:contain;margin:auto";
+    photo.onerror = () => {
+      if (photo.isConnected) body.textContent = "Não foi possível carregar a fotografia. Feche e tente abrir novamente.";
+    };
+    photo.src = target;
+    body.replaceChildren(photo);
+  } catch (error) {
+    if (dialog.open && dialog.dataset.eventId === eventId) body.textContent = error.message;
+  }
 }
+
+$("evidenceDialog").addEventListener("close", () => $("evidenceBody").replaceChildren());
 
 async function loadAdminUsers() {
   if (currentUser.role !== "admin") return;
@@ -291,6 +301,7 @@ $("plateRows").addEventListener("click", async event => {
   const dialog = $("deliveryHistory");
   dialog.dataset.note = button.dataset.note;
   $("historyTitle").textContent = "Histórico da entrega";
+  $("historyRecipient").textContent = "";
   $("historyBody").textContent = "Carregando…";
   dialog.showModal();
   try {
@@ -298,7 +309,8 @@ $("plateRows").addEventListener("click", async event => {
     if (dialog.dataset.note !== button.dataset.note || !dialog.open) return;
     const note = trip.notes.find(item => String(item.id) === button.dataset.note);
     if (!note) throw new Error("Entrega não encontrada.");
-    $("historyTitle").textContent = `NF-e ${note.number} · ${note.recipient}`;
+    $("historyTitle").textContent = `NF-e ${note.number}`;
+    $("historyRecipient").textContent = note.recipient;
     $("historyBody").innerHTML = activeService(note.active_start) + eventHistory(note.events, note.reversals);
     const details = $("historyBody").querySelector("details");
     if (details) details.open = true;

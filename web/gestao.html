@@ -200,7 +200,17 @@
     <div id="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
     <section class="notice">Ambiente de piloto. Não use dados reais antes da validação do backup, da retenção e da homologação operacional.</section>
   </main>
-  <dialog id="deliveryHistory" aria-labelledby="historyTitle"><form method="dialog"><button class="ghost">Fechar</button></form><h2 id="historyTitle">Histórico da entrega</h2><div id="historyBody"></div></dialog>
+  <dialog id="deliveryHistory" class="delivery-dialog" aria-labelledby="historyTitle">
+    <header class="dialog-header"><h2 id="historyTitle">Histórico da entrega</h2><form method="dialog"><button class="ghost dialog-close" aria-label="Fechar janela">×</button></form></header>
+    <p id="historyRecipient" class="dialog-recipient"></p>
+    <div id="historyBody" class="dialog-body" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="evidenceDialog" class="delivery-dialog" aria-labelledby="evidenceTitle">
+    <header class="dialog-header"><h2 id="evidenceTitle">Fotografia da entrega</h2><form method="dialog"><button class="ghost dialog-close" aria-label="Fechar janela">×</button></form></header>
+
+    <div id="evidenceBody" class="dialog-body" aria-live="polite"></div>
+  </dialog>
 
   <dialog id="passwordDialog">
     <form method="dialog" class="card">
