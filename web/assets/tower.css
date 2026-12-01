@@ -12,7 +12,15 @@
 .tower-app main { width: min(1480px, 100%); }
 .login-card { max-width: 720px; margin: 0 auto 20px; }
 
-/* Barra de status e abas */
+/* Barra de status e navegação */
+#workspace:not([hidden]) {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: start;
+}
+#workspace > .tower-strip { grid-column: 1 / -1; }
+#workspace > .panel { grid-column: 2; min-width: 0; }
 .tower-strip { position: sticky; top: 0; z-index: 500; }
 .live-indicator {
   display: inline-flex; align-items: center; gap: 7px;
@@ -36,12 +44,12 @@
 .toggle input { width: 18px; height: 18px; min-height: 0; margin: 0; }
 
 .tower-tabs {
-  display: flex; gap: 6px; overflow-x: auto; margin: 0 0 18px;
-  padding: 5px; border-radius: 14px; background: #e4edf3; border: 1px solid #d6e2ea;
+  display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px;
+  padding: 8px; border-radius: 14px; background: #e4edf3; border: 1px solid #d6e2ea;
 }
 .tower-tabs .tab {
   min-height: 42px; flex: 0 0 auto; background: transparent; color: #2c536f; box-shadow: none;
-  font-weight: 750; padding: 8px 16px; border-radius: 10px;
+  font-weight: 750; padding: 8px 12px; border-radius: 10px; text-align: left;
 }
 .tower-tabs .tab:hover { background: #d4e3ed; }
 .tower-tabs .tab.is-active { background: var(--navy); color: #fff; box-shadow: 0 2px 8px #102a4330; }
@@ -56,6 +64,9 @@
 .tracking-counts div:nth-child(3) { border-color: #72e0aa; }
 .tracking-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; }
 @media (max-width: 760px) {
+  #workspace:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #workspace > .panel { grid-column: 1; }
+  .tower-tabs { flex-flow: row wrap; }
   .tracking-overview { grid-template-columns: minmax(0, 1fr); }
   .tracking-counts dt { font-size: .8rem; }
 }
