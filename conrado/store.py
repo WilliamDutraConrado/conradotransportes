@@ -1210,6 +1210,15 @@ class Store:
                 FROM trips t LEFT JOIN notes n ON n.trip_id=t.id
                 WHERE t.status='released' OR (t.status='closed' AND t.closed_at>=?)
                 GROUP BY t.id ORDER BY t.id""", (since_iso,)).fetchall()
+            board = db.execute("""SELECT v.plate,n.number,n.recipient,n.status,
+                (SELECT COALESCE(x.state,'pending') FROM delivery_events e
+                 LEFT JOIN issue_treatments x ON x.event_id=e.id
+                 WHERE e.note_id=n.id AND e.status=n.status
+                 ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS treatment
+                FROM notes n JOIN trips t ON t.id=n.trip_id
+                JOIN vehicles v ON v.id=t.vehicle_id
+                WHERE t.status='released' OR (t.status='closed' AND t.closed_at>=?)
+                ORDER BY v.plate,t.id,n.id""", (since_iso,)).fetchall()
             events = db.execute("""SELECT e.id,e.driver_id,e.note_id,e.status,e.created_at,e.completed_at,
                 s.started_at,s.latitude,s.longitude,s.accuracy_m,
                 n.status AS note_status,n.number,n.recipient,n.city,n.trip_id,
@@ -1233,7 +1242,7 @@ class Store:
                 WHERE e.status IN ('partial','refused','occurrence') AND n.status=e.status""").fetchall()
             return {key: [dict(row) for row in rows] for key, rows in (
                 ("drivers", drivers), ("trips", trips), ("events", events),
-                ("active_starts", starts), ("positions", positions), ("treatments", treatments))}
+                ("active_starts", starts), ("positions", positions), ("treatments", treatments), ("board", board))}
 
     def driver_trail(self, driver_id: int, since: datetime) -> list[dict]:
         since_iso = since.astimezone(timezone.utc).isoformat()

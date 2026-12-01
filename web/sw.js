@@ -1,7 +1,7 @@
 "use strict";
 
 const VERSION = "0.11.0-rc.4";
-const CACHE = `dutralog-driver-shell-${VERSION}-recusas`;
+const CACHE = `dutralog-driver-shell-${VERSION}-marca`;
 const SHELL = [
   "/motorista",
   "/manifest.webmanifest",
