@@ -14,6 +14,7 @@ import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from conrado.config import ConfigError, load_env_file, server_settings
 from conrado.importer import NFeError, parse_nfe
@@ -36,6 +37,14 @@ MAP_TILE_ORIGIN = "https://tile.openstreetmap.org"
 TOWER_CSP = (f"default-src 'self'; script-src 'self' {MAP_SCRIPT_ORIGIN}; style-src 'self' {MAP_SCRIPT_ORIGIN}; "
              f"connect-src 'self'; img-src 'self' blob: data: {MAP_TILE_ORIGIN}; object-src 'none'; "
              "base-uri 'none'; frame-ancestors 'none'")
+def tower_csp():
+    storage = urlsplit(os.environ.get("SUPABASE_URL", ""))
+    if storage.scheme == "https" and storage.hostname and not storage.username and not storage.password:
+        origin = f"https://{storage.netloc}"
+        return TOWER_CSP.replace("img-src 'self'", f"img-src {origin} 'self'")
+    return TOWER_CSP
+
+
 STATIC_ROUTES = {
     "/assets/app.css": ("web/assets/app.css", "text/css; charset=utf-8", "no-cache"),
     "/assets/tower.css": ("web/assets/tower.css", "text/css; charset=utf-8", "no-cache"),
@@ -232,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in ("/", "/gestao"):
             self._respond(200, (ROOT / "web" / "gestao.html").read_bytes(), "text/html; charset=utf-8",
-                          {"Content-Security-Policy": TOWER_CSP})
+                          {"Content-Security-Policy": tower_csp()})
             return
         if self.path == "/motorista":
             self._respond(200, (ROOT / "web" / "motorista.html").read_bytes(), "text/html; charset=utf-8")
