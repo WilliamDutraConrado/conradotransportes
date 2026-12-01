@@ -269,10 +269,6 @@ function rateClass(value) {
   return "rate-bad";
 }
 
-function initials(name) {
-  return String(name || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
-}
-
 const deliveryLabels = {
   pending: "Ainda não entregue", delivered: "Entregue", refused: "Recusada",
   requested: "Solicitando tratativa", handling: "Em tratativa"
@@ -504,7 +500,7 @@ function markerIcon(driver) {
   if (tower.selected === driver.driver_id) classes.push("is-selected");
   return L.divIcon({
     className: classes.join(" "),
-    html: `<span class="truck-pin"><b>${safe(initials(driver.name))}</b></span><span class="truck-label">${safe(driver.plate)}</span>`,
+    html: `<span class="truck-pin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 5h12v12H8m-4 0H2V5zm12 4h4l4 5v3h-2m-4 0h-2"/><circle cx="6" cy="17" r="2.3"/><circle cx="18" cy="17" r="2.3"/></svg></span><span class="truck-label">${safe(driver.plate)}</span>`,
     iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -36]
   });
 }

@@ -105,7 +105,7 @@
   transform: rotate(-45deg); background: var(--st-available); border: 3px solid #fff;
   box-shadow: 0 4px 12px #08192b55;
 }
-.truck-pin b { transform: rotate(45deg); color: #fff; font-size: .78rem; font-weight: 850; letter-spacing: .02em; }
+.truck-pin svg { width: 24px; height: 24px; transform: rotate(45deg); color: #fff; }
 .truck-label {
   position: absolute; left: 50%; top: 42px; transform: translateX(-50%); white-space: nowrap;
   padding: 2px 7px; border-radius: 6px; background: #102a43e6; color: #fff; font-size: .72rem; font-weight: 750;
