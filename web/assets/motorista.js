@@ -41,8 +41,28 @@ function confirmEvent(noteId) {
   sessionStorage.setItem("conradoPendingEvents", JSON.stringify(pendingEventIds));
 }
 
+async function loadReplies() {
+  const owner = session;
+  if (!owner || document.hidden || !navigator.onLine) return;
+  try {
+    const replies = await request("/api/driver/replies");
+    if (session !== owner) return;
+    const content = replies.map(reply => `<article><strong>NF-e ${esc(reply.number)}</strong>
+      <small>${esc(new Date(reply.at).toLocaleString("pt-BR"))}</small><p>${esc(reply.message)}</p></article>`).join("");
+    if ($("driverReplies").innerHTML !== content) $("driverReplies").innerHTML = content;
+    $("replyBox").hidden = !replies.length;
+  } catch (_) { /* A próxima consulta tenta novamente ao recuperar a conexão. */ }
+}
+setInterval(loadReplies, 15000);
+document.addEventListener("visibilitychange", loadReplies);
+window.addEventListener("online", loadReplies);
+loadReplies();
+
 function setSession(value) {
   session = value || "";
+  $("driverReplies").replaceChildren();
+  $("replyBox").hidden = true;
+  if (session) loadReplies();
   if (session) sessionStorage.setItem("conradoDriverSession", session);
   else sessionStorage.removeItem("conradoDriverSession");
 }

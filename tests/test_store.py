@@ -112,6 +112,12 @@ class StoreTest(unittest.TestCase):
             "evento-tratativa-01", "in_progress", "Contato com o cliente iniciado", actor="admin:7",
         )
 
+        self.assertEqual(self.db.driver_replies(self.driver["driver_id"]), [])
+        self.db.update_issue_treatment("evento-tratativa-01", "in_progress", "Interno",
+                                       reply="Aguarde no cliente", actor="admin:7")
+        inbox = self.db.driver_replies(self.driver["driver_id"])
+        self.assertEqual([item["message"] for item in inbox], ["Aguarde no cliente"])
+        self.assertEqual(self.db.driver_replies(self.driver["driver_id"] + 1), [])
         self.assertEqual(updated["state"], "in_progress")
         self.assertEqual(updated["note"], "Contato com o cliente iniciado")
         self.assertEqual(self.db.issue_treatments(self.driver["driver_id"])[0]["state"], "in_progress")

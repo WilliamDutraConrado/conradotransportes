@@ -278,9 +278,38 @@ const deliveryLabels = {
   requested: "Solicitando tratativa", handling: "Em tratativa"
 };
 
-function deliveryDot(state, label) {
-  return `<span class="delivery-dot ${state}" role="img" aria-label="${safe(label)}" title="${safe(label)}"></span>`;
+function deliveryDot(state, label, note) {
+  return `<button type="button" class="delivery-dot ${state}" data-trip="${Number(note.trip_id)}" data-note="${Number(note.note_id)}" aria-label="${safe(label)}" title="${safe(label)}"></button>`;
 }
+
+$("historyBody").addEventListener("click", async event => {
+  const button = event.target.closest("button[data-action='evidence']");
+  if (!button) return;
+  try { await viewEvidence(button.dataset.eventId); }
+  catch (error) { feedback(error.message, true); }
+});
+
+$("plateRows").addEventListener("click", async event => {
+  const button = event.target.closest("[data-note]");
+  if (!button) return;
+  const dialog = $("deliveryHistory");
+  dialog.dataset.note = button.dataset.note;
+  $("historyTitle").textContent = "Histórico da entrega";
+  $("historyBody").textContent = "Carregando…";
+  dialog.showModal();
+  try {
+    const trip = await api(`/api/trips/${button.dataset.trip}/detail`);
+    if (dialog.dataset.note !== button.dataset.note || !dialog.open) return;
+    const note = trip.notes.find(item => String(item.id) === button.dataset.note);
+    if (!note) throw new Error("Entrega não encontrada.");
+    $("historyTitle").textContent = `NF-e ${note.number} · ${note.recipient}`;
+    $("historyBody").innerHTML = activeService(note.active_start) + eventHistory(note.events, note.reversals);
+    const details = $("historyBody").querySelector("details");
+    if (details) details.open = true;
+  } catch (error) {
+    if (dialog.dataset.note === button.dataset.note) $("historyBody").textContent = error.message;
+  }
+});
 
 function renderPlateBoard(notes) {
   const plates = new Map();
@@ -291,51 +320,43 @@ function renderPlateBoard(notes) {
     else if (note.status === "delivered" || note.status === "refused") state = note.status;
     const label = `NF-e ${note.number} · ${note.recipient} · ${deliveryLabels[state]}`;
     if (!plates.has(note.plate)) plates.set(note.plate, []);
-    plates.get(note.plate).push(deliveryDot(state, label));
+    plates.get(note.plate).push(deliveryDot(state, label, note));
   }
   $("plateRows").innerHTML = Array.from(plates, ([plate, dots]) =>
     `<div class="plate-row"><strong>${safe(plate)}</strong><div class="plate-dots">${dots.join("")}</div></div>`
   ).join("") || "<p>Nenhuma entrega nas viagens em rota ou encerradas hoje.</p>";
 }
 
-function driverMatches(driver) {
-  if (tower.filter !== "all" && driver.status !== tower.filter) return false;
-  if (!tower.search) return true;
-  const text = `${driver.name} ${driver.plate}`.toLocaleLowerCase("pt-BR");
-  return text.includes(tower.search);
+function searchKey(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s-]+/g, "");
+}
+
+function matchesSearch(driver) {
+  return searchKey(driver.name).includes(tower.search) || searchKey(driver.plate).includes(tower.search);
+}
+
+function renderSearchResults(data, focus = false) {
+  const drivers = data.drivers.filter(matchesSearch);
+  const ids = new Set(drivers.map(item => item.driver_id));
+  const plates = new Set(drivers.map(item => item.plate));
+  const board = (data.board || []).filter(note => !tower.search || plates.has(note.plate) || searchKey(note.plate).includes(tower.search));
+  renderPlateBoard(board);
+  renderMap({...data, drivers, delivery_points: data.delivery_points.filter(point => ids.has(point.driver_id))});
+  if (!tower.map) return;
+  const missing = tower.search && !drivers.some(driver => driver.position);
+  $("mapNotice").hidden = !missing;
+  if (missing) $("mapNotice").textContent = drivers.length ? "Sem localização para esta busca." : "Nenhum veículo localizado.";
+  if (focus && drivers.length === 1 && drivers[0].position) {
+    const marker = tower.markers.get(drivers[0].driver_id);
+    tower.map.setView(marker.getLatLng(), 14);
+    marker.openPopup();
+  }
 }
 
 function signalText(driver) {
   if (!driver.position) return driver.trip ? "sem localização hoje" : "";
   const source = driver.position.source === "gps" ? "sinal" : "última entrega";
   return `${source} ${ageLabel(driver.signal_age_seconds)}`;
-}
-
-function renderFleet(drivers) {
-  const visible = drivers.filter(driverMatches);
-  $("fleetCount").textContent = `${visible.length} de ${drivers.length}`;
-  if (!visible.length) {
-    $("fleetList").innerHTML = '<div class="empty">Nenhum motorista nesta situação.</div>';
-    return;
-  }
-  $("fleetList").innerHTML = visible.map(driver => {
-    const trip = driver.trip;
-    const done = trip ? trip.notes - trip.pending : 0;
-    const service = driver.active_service
-      ? `<span class="fleet-sub">Descarregando NF-e ${safe(driver.active_service.number)} • ${safe(driver.active_service.recipient)} • ${safe(durationLabel(driver.active_service.elapsed_seconds))}</span>` : "";
-    const progress = trip
-      ? `<div class="fleet-progress"><progress class="bar" max="${trip.notes || 1}" value="${done}"></progress><span>${done}/${trip.notes} NF-e</span></div>` : "";
-    const treatment = driver.treatments || { status: "none", total: 0 };
-    const treatmentBadge = `<span class="treatment-badge treatment-${safe(treatment.status)}"><i aria-hidden="true"></i>${safe(DutraTreatmentStatus.label(treatment.status))}${treatment.total ? ` • ${treatment.total}` : ""}</span>`;
-    return `<button type="button" class="fleet-item status-${safe(driver.status)}${tower.selected === driver.driver_id ? " is-selected" : ""}" data-driver-id="${driver.driver_id}">
-      <div class="fleet-head"><strong>${safe(driver.name)}</strong><span class="plate">${safe(driver.plate)}</span></div>${treatmentBadge}
-      <span class="fleet-sub"><span class="status-pill status-${safe(driver.status)}">${safe(STATUS_TEXT[driver.status] || driver.status)}</span> ${safe(signalText(driver))}${driver.position?.speed_kmh != null ? ` • ${Math.round(driver.position.speed_kmh)} km/h` : ""}</span>
-      ${trip ? `<span class="fleet-sub">${safe(trip.label)}</span>` : ""}
-      ${progress}
-      <div class="fleet-metrics"><span><b>${driver.today.delivered}</b> entregues hoje</span><span class="m-issue"><b>${driver.today.issues}</b> ocorrências</span>${trip ? `<span><b>${trip.pending}</b> pendentes</span>` : ""}<span>sucesso <b>${safe(rateLabel(driver.today.success_rate))}</b></span></div>
-      ${service}
-    </button>`;
-  }).join("");
 }
 
 function treatmentStateClass(state) { return `treatment-${state || "pending"}`; }
@@ -345,7 +366,7 @@ function renderTreatments() {
   const state = $("treatmentStateFilter").value;
   const search = $("treatmentSearch").value.trim().toLocaleLowerCase("pt-BR");
   const visible = treatmentsCache.filter(item =>
-    (driver === "all" || String(item.driver_id) === driver) &&
+    (driver === "all" || item.plate === driver) &&
     (state === "all" || item.state === state) &&
     (!search || `${item.number} ${item.recipient} ${item.reason} ${item.driver}`.toLocaleLowerCase("pt-BR").includes(search))
   );
@@ -366,7 +387,7 @@ function renderTreatments() {
     <form class="treatment-form${canWrite ? "" : " is-readonly"}">
       <label>Situação<select name="state" ${canWrite ? "" : "disabled"}><option value="pending" ${item.state === "pending" ? "selected" : ""}>Não iniciada</option><option value="in_progress" ${item.state === "in_progress" ? "selected" : ""}>Em tratamento</option><option value="completed" ${item.state === "completed" ? "selected" : ""}>Concluída</option></select></label>
       <label class="treatment-note">Observação<textarea name="note" maxlength="1000" rows="2" ${canWrite ? "" : "readonly"} placeholder="Registre contato, providência ou solução">${safe(item.note)}</textarea></label>
-      ${canWrite ? '<button type="submit">Salvar tratativa</button>' : '<span class="hint">Consulta somente</span>'}
+      ${canWrite ? '<label>Resposta ao motorista<textarea name="reply" maxlength="1000" rows="2"></textarea></label><button type="submit">Salvar tratativa</button>' : '<span class="hint">Consulta somente</span>'}
     </form>
   </article>`).join("");
 }
@@ -374,11 +395,11 @@ function renderTreatments() {
 async function loadTreatments() {
   treatmentsCache = await api("/api/admin/treatments");
   const selected = $("treatmentDriverFilter").value;
-  const drivers = [...new Map(treatmentsCache.map(item => [item.driver_id, item])).values()]
+  const drivers = [...new Map(treatmentsCache.map(item => [item.plate, item])).values()]
     .sort((a, b) => a.driver.localeCompare(b.driver, "pt-BR"));
-  $("treatmentDriverFilter").innerHTML = '<option value="all">Todos os motoristas</option>' + drivers.map(item =>
-    `<option value="${item.driver_id}">${safe(item.driver)} • ${safe(item.plate)}</option>`).join("");
-  if (drivers.some(item => String(item.driver_id) === selected)) $("treatmentDriverFilter").value = selected;
+  $("treatmentDriverFilter").innerHTML = '<option value="all">Todas as placas</option>' + drivers.map(item =>
+    `<option value="${safe(item.plate)}">${safe(item.plate)} • ${safe(item.driver)}</option>`).join("");
+  if (drivers.some(item => item.plate === selected)) $("treatmentDriverFilter").value = selected;
   renderTreatments();
 }
 
@@ -459,7 +480,7 @@ function ensureMap() {
   if (tower.map) return true;
   if (!window.L) {
     $("mapNotice").hidden = false;
-    $("mapNotice").textContent = "Não foi possível carregar o mapa (biblioteca de mapas indisponível nesta rede). Os indicadores e a lista de motoristas continuam atualizados.";
+    $("mapNotice").textContent = "Não foi possível carregar o mapa (biblioteca de mapas indisponível nesta rede). Consulte as entregas no quadro de placas.";
     return false;
   }
   tower.map = L.map("towerMap", { zoomControl: true, worldCopyJump: true }).setView(DEFAULT_CENTER, 8);
@@ -562,14 +583,17 @@ async function loadTrail(driverId) {
 function selectDriver(driverId, { fly = true } = {}) {
   tower.selected = driverId;
   const driver = tower.data?.drivers.find(item => item.driver_id === driverId);
-  renderFleet(tower.data?.drivers || []);
   if (!driver) return;
   if (!driver.position) {
     feedback(`${driver.name} ainda não enviou localização hoje.`, true);
     return;
   }
   if (!ensureMap()) return;
-  renderMap(tower.data);
+  if (!matchesSearch(driver)) {
+    $("fleetSearch").value = "";
+    tower.search = "";
+  }
+  renderSearchResults(tower.data);
   const marker = tower.markers.get(driverId);
   if (fly) tower.map.flyTo(marker.getLatLng(), Math.max(tower.map.getZoom(), 14), { duration: 0.8 });
   marker.openPopup();
@@ -579,12 +603,10 @@ function selectDriver(driverId, { fly = true } = {}) {
 
 function renderTower(data) {
   tower.data = data;
-  renderPlateBoard(data.board || []);
-  renderFleet(data.drivers);
+  renderSearchResults(data);
   renderAlerts(data.alerts);
   renderTimeline(data.timeline);
   renderDailyPerformance(data.drivers);
-  renderMap(data);
 }
 
 async function loadTower() {
@@ -659,10 +681,6 @@ $("treatmentList").addEventListener("submit", async event => {
   finally { setBusy(button, false); }
 });
 
-$("fleetList").addEventListener("click", event => {
-  const item = event.target.closest("[data-driver-id]");
-  if (item) selectDriver(Number(item.dataset.driverId));
-});
 $("towerAlerts").addEventListener("click", event => {
   const item = event.target.closest("[data-driver-id]");
   if (item) selectDriver(Number(item.dataset.driverId));
@@ -671,16 +689,13 @@ $("dailyPerformance").addEventListener("click", event => {
   const row = event.target.closest("[data-driver-id]");
   if (row) { selectDriver(Number(row.dataset.driverId)); $("mapCard").scrollIntoView({ behavior: "smooth", block: "start" }); }
 });
-$("fleetFilters").addEventListener("click", event => {
-  const button = event.target.closest("[data-filter]");
-  if (!button) return;
-  tower.filter = button.dataset.filter;
-  document.querySelectorAll("#fleetFilters .filter").forEach(item => item.classList.toggle("is-active", item === button));
-  renderFleet(tower.data?.drivers || []);
-});
 $("fleetSearch").addEventListener("input", event => {
-  tower.search = event.target.value.trim().toLocaleLowerCase("pt-BR");
-  renderFleet(tower.data?.drivers || []);
+  tower.search = searchKey(event.target.value);
+  tower.selected = null;
+  tower.trailLayer?.clearLayers();
+  tower.accuracyLayer?.clearLayers();
+  tower.fitted = false;
+  if (tower.data) renderSearchResults(tower.data, true);
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && currentUser) loadTower().catch(() => {});
@@ -699,10 +714,10 @@ async function refresh() {
   renderDrivers(drivers);
   renderTrips(trips);
   treatmentsCache = treatments;
-  const treatmentDrivers = [...new Map(treatments.map(item => [item.driver_id, item])).values()]
+  const treatmentDrivers = [...new Map(treatments.map(item => [item.plate, item])).values()]
     .sort((a, b) => a.driver.localeCompare(b.driver, "pt-BR"));
-  $("treatmentDriverFilter").innerHTML = '<option value="all">Todos os motoristas</option>' + treatmentDrivers.map(item =>
-    `<option value="${item.driver_id}">${safe(item.driver)} • ${safe(item.plate)}</option>`).join("");
+  $("treatmentDriverFilter").innerHTML = '<option value="all">Todas as placas</option>' + treatmentDrivers.map(item =>
+    `<option value="${safe(item.plate)}">${safe(item.plate)} • ${safe(item.driver)}</option>`).join("");
   renderTreatments();
   await loadAdminUsers();
   await loadDiagnostics();

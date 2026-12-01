@@ -364,16 +364,26 @@ class PostgresStore:
                 + driver_filter + " ORDER BY e.created_at DESC,e.id", params).fetchall()
             return self._plain(rows)
 
-    def update_issue_treatment(self, event_id, state, note, *, actor):
+    def driver_replies(self, driver_id):
+        with self.connection() as db:
+            rows = db.execute("""SELECT happened_at,payload FROM app.audit
+                WHERE event='driver_reply' AND object_type='driver' AND object_id=%s
+                ORDER BY id DESC LIMIT 100""", (driver_id,)).fetchall()
+            return [{"at": str(row["happened_at"]), **(row["payload"])} for row in rows]
+
+    def update_issue_treatment(self, event_id, state, note, *, reply="", actor):
         event_id, state, note = str(event_id), str(state), str(note or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9-]{12,90}", event_id):
             raise BusinessError("Identificador da tratativa inválido")
         if state not in TREATMENT_STATES:
             raise BusinessError("Situação da tratativa inválida")
+        reply = str(reply or "").strip()
+        if len(reply) > 1000:
+            raise BusinessError("Resposta muito longa")
         if len(note) > 1000:
             raise BusinessError("Observação da tratativa muito longa")
         with self.connection() as db:
-            event = db.execute("""SELECT e.note_id FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
+            event = db.execute("""SELECT e.note_id,e.driver_id,n.number FROM app.delivery_events e JOIN app.notes n ON n.id=e.note_id
                 WHERE e.id=%s AND e.status IN ('partial','refused','occurrence') AND n.status=e.status""",
                 (event_id,)).fetchone()
             if not event:
@@ -384,6 +394,9 @@ class PostgresStore:
                 (event_id, state, note, actor))
             self._audit(db, actor, "issue_treatment_updated", "note", event["note_id"],
                         {"event_id": event_id, "state": state})
+            if reply:
+                self._audit(db, actor, "driver_reply", "driver", event["driver_id"],
+                            {"event_id": event_id, "number": event["number"], "message": reply})
             return {"event_id": event_id, "state": state, "note": note, "updated_by": actor}
 
     def import_notes(self, trip_id, notes, *, actor="admin"):
@@ -901,7 +914,7 @@ class PostgresStore:
                 FROM app.trips t LEFT JOIN app.notes n ON n.trip_id=t.id
                 WHERE t.status='released' OR (t.status='closed' AND t.closed_at>=%s)
                 GROUP BY t.id ORDER BY t.id""", (since,)).fetchall()
-            board = db.execute("""SELECT v.plate,n.number,n.recipient,n.status,
+            board = db.execute("""SELECT v.plate,n.id AS note_id,n.trip_id,n.number,n.recipient,n.status,
                 (SELECT COALESCE(x.state,'pending') FROM app.delivery_events e
                  LEFT JOIN app.issue_treatments x ON x.event_id=e.id
                  WHERE e.note_id=n.id AND e.status=n.status
