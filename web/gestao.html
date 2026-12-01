@@ -20,12 +20,12 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img class="brand-symbol" src="/assets/emblema-dutralog.webp" alt="" width="56" height="56">
-        <div class="brand-copy"><h1>DutraTracking</h1><p>Torre de controle da operação DutraLog</p></div>
+        <img class="brand-symbol" src="/assets/emblema-dutralog.webp" alt="" width="32" height="32">
+        <h1>DutraTracking</h1>
       </div>
       <div class="header-actions" id="sessionHeader" hidden>
-        <span id="adminIdentity" class="tag"></span>
-        <button class="secondary" id="adminLogout" type="button">Sair</button>
+        <button class="ghost compact" id="toggleMenu" type="button" aria-controls="trackingMenu" aria-expanded="false">Abrir menu</button>
+        <button class="ghost compact" id="adminLogout" type="button">Sair</button>
       </div>
     </div>
   </header>
@@ -48,20 +48,7 @@
     </section>
 
     <div id="workspace" hidden>
-      <div class="status-strip tower-strip">
-        <div class="status-group">
-          <span id="liveStatus" class="live-indicator" aria-live="polite">Ao vivo</span>
-          <span id="networkStatus" class="chip"></span>
-          <span id="roleSummary" class="tag"></span>
-          <span id="lastUpdate" class="hint"></span>
-        </div>
-        <div class="actions">
-          <label class="toggle"><input type="checkbox" id="autoRefresh" checked> Atualização automática (30 s)</label>
-          <button class="secondary" id="refreshButton" type="button">Atualizar agora</button>
-        </div>
-      </div>
-
-      <nav class="tower-tabs" aria-label="Seções do painel">
+      <nav id="trackingMenu" class="tower-tabs" aria-label="Seções do painel" hidden>
         <button type="button" class="tab is-active" data-tab="tower" aria-current="page">Torre de controle</button>
         <button type="button" class="tab" data-tab="treatments">Tratativas</button>
         <button type="button" class="tab" data-tab="trips">Viagens</button>

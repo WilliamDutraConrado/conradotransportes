@@ -10,38 +10,21 @@
   --pt-issue: #d64545;
 }
 .tower-app main { width: min(1480px, 100%); }
+.tower-app .topbar-inner { padding-block: 9px; }
+.tower-app .brand { gap: 9px; }
+.tower-app .brand-symbol { width: 32px; height: 32px; border-radius: 7px; box-shadow: none; }
+.tower-app .brand h1 { font-size: 1.05rem; margin: 0; }
+.tower-app .header-actions { gap: 6px; }
 .login-card { max-width: 720px; margin: 0 auto 20px; }
 
-/* Barra de status e navegação */
-#workspace:not([hidden]) {
+/* Navegação recolhível */
+#workspace.menu-open:not([hidden]) {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
   column-gap: 18px;
   align-items: start;
 }
-#workspace > .tower-strip { grid-column: 1 / -1; }
-#workspace > .panel { grid-column: 2; min-width: 0; }
-.tower-strip { position: sticky; top: 0; z-index: 500; }
-.live-indicator {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 10px; border-radius: 999px;
-  background: #e8f1f8; color: #16486c; font-size: .82rem; font-weight: 800;
-  text-transform: uppercase; letter-spacing: .05em;
-}
-.live-indicator::before {
-  content: ""; width: 8px; height: 8px; border-radius: 50%; background: #1f9d55;
-  box-shadow: 0 0 0 0 #1f9d5580; animation: live-pulse 2s infinite;
-}
-.live-indicator.is-paused::before { background: #9aa9b5; animation: none; }
-.live-indicator.is-error { background: #ffe8e8; color: var(--error); }
-.live-indicator.is-error::before { background: var(--error); animation: none; }
-@keyframes live-pulse {
-  0% { box-shadow: 0 0 0 0 #1f9d5580; }
-  70% { box-shadow: 0 0 0 8px #1f9d5500; }
-  100% { box-shadow: 0 0 0 0 #1f9d5500; }
-}
-.toggle { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; font-size: .875rem; color: #33536b; }
-.toggle input { width: 18px; height: 18px; min-height: 0; margin: 0; }
+#workspace.menu-open > .panel { grid-column: 2; min-width: 0; }
 
 .tower-tabs {
   display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px;
@@ -64,8 +47,7 @@
 .tracking-counts div:nth-child(3) { border-color: #72e0aa; }
 .tracking-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; }
 @media (max-width: 760px) {
-  #workspace:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
-  #workspace > .panel { grid-column: 1; }
+  #workspace.menu-open:not([hidden]) { display: block; }
   .tower-tabs { flex-flow: row wrap; }
   .tracking-overview { grid-template-columns: minmax(0, 1fr); }
   .tracking-counts dt { font-size: .8rem; }
@@ -263,13 +245,11 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
   .tower-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tower-lower, .inline-form { grid-template-columns: 1fr; }
   .tower-map { height: 360px; }
-  .tower-strip { position: static; }
   .tower-kpi strong { font-size: 1.45rem; }
   .treatment-hero { display: block; }
   .treatment-summary { margin-top: 14px; grid-template-columns: repeat(3, 1fr); }
   .treatment-toolbar, .treatment-form, .treatment-facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live-indicator::before { animation: none; }
   .treatment-badge i { animation: none !important; }
 }
