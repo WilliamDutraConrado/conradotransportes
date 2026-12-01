@@ -10,11 +10,13 @@
   --pt-issue: #d64545;
 }
 .tower-app main { width: min(1480px, 100%); }
-.tower-app .topbar-inner { padding-block: 9px; }
-.tower-app .brand { gap: 9px; }
-.tower-app .brand-symbol { width: 32px; height: 32px; border-radius: 7px; box-shadow: none; }
-.tower-app .brand h1 { font-size: 1.05rem; margin: 0; }
-.tower-app .header-actions { gap: 6px; }
+.tower-app .menu-toggle {
+  display: inline-grid; place-content: center; gap: 4px;
+  width: 42px; min-height: 42px; padding: 0;
+}
+.tower-app .menu-toggle span {
+  width: 17px; height: 2px; border-radius: 2px; background: currentColor;
+}
 .login-card { max-width: 720px; margin: 0 auto 20px; }
 
 /* Navegação recolhível */
@@ -40,13 +42,13 @@
 
 /* KPIs */
 .tracking-overview { display: grid; grid-template-columns: 1fr 1.5fr; align-items: center; gap: 20px; padding: clamp(16px, 3vw, 28px); margin-bottom: 18px; border-radius: 16px; background: var(--navy); color: white; }
-.tracking-overview h2 { margin: 0 0 12px; color: inherit; }
 .tracking-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .tracking-counts div { padding: 10px; border-radius: 8px; border-top: 3px solid #ff8288; background: #ffffff16; overflow-wrap: anywhere; }
 .tracking-counts div:nth-child(2) { border-color: #ffd06a; }
 .tracking-counts div:nth-child(3) { border-color: #72e0aa; }
 .tracking-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; }
 @media (max-width: 760px) {
+
   #workspace.menu-open:not([hidden]) { display: block; }
   .tower-tabs { flex-flow: row wrap; }
   .tracking-overview { grid-template-columns: minmax(0, 1fr); }
@@ -67,7 +69,7 @@
 .tower-kpi small { display: block; margin-top: 2px; color: var(--muted); font-size: .75rem; }
 
 /* Mapa + frota */
-.tower-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.tower-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .tower-main > .card { margin-bottom: 18px; }
 .map-card .card-header { flex-wrap: wrap; }
 .compact { min-height: 38px; padding: 7px 12px; font-size: .85rem; }
@@ -237,13 +239,13 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
   .tower-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 1080px) {
-  .tower-main { grid-template-columns: 1fr; }
+
   .fleet-list { max-height: none; }
   .tower-map { height: 440px; }
 }
 @media (max-width: 760px) {
   .tower-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tower-lower, .inline-form { grid-template-columns: 1fr; }
+  .tower-main, .tower-lower, .inline-form { grid-template-columns: 1fr; }
   .tower-map { height: 360px; }
   .tower-kpi strong { font-size: 1.45rem; }
   .treatment-hero { display: block; }
@@ -253,3 +255,24 @@ progress.bar::-moz-progress-bar { background: var(--pt-delivered); border-radius
 @media (prefers-reduced-motion: reduce) {
   .treatment-badge i { animation: none !important; }
 }
+
+.plate-board h2 { margin: 0 0 12px; }
+.plate-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plate-row { display: grid; grid-template-columns: 8ch 1fr; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.delivery-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #909ba5; }
+.delivery-dot.delivered { background: #168347; }
+.delivery-dot.refused { background: #c63b3b; }
+.delivery-dot.handling, .delivery-dot.requested { background: #eeb623; }
+.delivery-dot.requested { outline: 1px dashed #865d00; outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .delivery-dot.requested { animation: delivery-request 1.4s ease-in-out infinite; }
+  @keyframes delivery-request { 50% { opacity: .35; } }
+}
+
+@media (min-width: 761px) {
+  .tower-main > .plate-board { display: flex; flex-direction: column; min-height: 0; }
+  .plate-board #plateRows { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+}
+
+.tower-main > .map-card { padding: 0; overflow: hidden; }
+.map-card .tower-map { display: block; width: 100%; border: 0; border-radius: 0; }

@@ -20,11 +20,15 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img class="brand-symbol" src="/assets/emblema-dutralog.webp" alt="" width="32" height="32">
-        <h1>DutraTracking</h1>
+        <img class="brand-symbol" src="/assets/emblema-dutralog.webp" alt="" width="42" height="42">
+        <h1>Dutra<span>Tracking</span></h1>
+        <button class="ghost compact menu-toggle" id="toggleMenu" type="button" aria-label="Abrir menu" aria-controls="trackingMenu" aria-expanded="false" hidden>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+          <span aria-hidden="true"></span>
+        </button>
       </div>
       <div class="header-actions" id="sessionHeader" hidden>
-        <button class="ghost compact" id="toggleMenu" type="button" aria-controls="trackingMenu" aria-expanded="false">Abrir menu</button>
         <button class="ghost compact" id="adminLogout" type="button">Sair</button>
       </div>
     </div>
@@ -59,59 +63,34 @@
 
       <!-- TORRE DE CONTROLE -->
       <section class="panel is-active" data-panel="tower" aria-label="Torre de controle">
-        <section class="tracking-overview" aria-labelledby="trackingOverviewTitle">
-          <div>
-            <h2 id="trackingOverviewTitle">Visão geral da operação</h2>
-            <button class="secondary compact" type="button" id="openTreatments">Abrir tratativas</button>
-          </div>
-          <dl class="tracking-counts" aria-label="Resumo de tratativas">
-            <div><dt>Não iniciadas</dt><dd id="trackingPending">—</dd></div>
-            <div><dt>Em tratamento</dt><dd id="trackingInProgress">—</dd></div>
-            <div><dt>Concluídas</dt><dd id="trackingCompleted">—</dd></div>
-          </dl>
-        </section>
-        <div class="tower-kpis" id="towerKpis" aria-live="polite"></div>
-
         <div class="tower-main">
+          <section class="card plate-board">
+            <h2>Placas</h2>
+            <div id="plateRows"></div>
+          </section>
           <section class="card map-card" id="mapCard">
-            <div class="card-header">
-              <div><span class="eyebrow">Tempo real</span><h2>Mapa da frota</h2></div>
-              <div class="actions">
-                <button type="button" class="ghost compact" id="fitFleet">Centralizar frota</button>
-                <button type="button" class="ghost compact" id="toggleDeliveries" aria-pressed="true">Pontos de entrega</button>
-                <button type="button" class="ghost compact" id="expandMap" aria-pressed="false">Ampliar mapa</button>
-              </div>
-            </div>
             <div class="map-frame">
               <div id="towerMap" class="tower-map" role="region" aria-label="Mapa com a posição dos motoristas"></div>
               <div id="mapNotice" class="map-notice" hidden></div>
             </div>
-            <ul class="map-legend" aria-label="Legenda do mapa">
-              <li><span class="dot status-in_route"></span>Em rota</li>
-              <li><span class="dot status-in_service"></span>Em atendimento</li>
-              <li><span class="dot status-no_signal"></span>Sem sinal</li>
-              <li><span class="dot status-finished"></span>Finalizou</li>
-              <li><span class="dot point-delivered"></span>Entrega concluída</li>
-              <li><span class="dot point-issue"></span>Ocorrência</li>
-            </ul>
           </section>
-
-          <aside class="card fleet-panel" aria-label="Motoristas">
-            <div class="card-header">
-              <div><span class="eyebrow">Frota agora</span><h2>Motoristas</h2></div>
-              <span class="tag" id="fleetCount"></span>
-            </div>
-            <input id="fleetSearch" type="search" placeholder="Buscar motorista ou placa" aria-label="Buscar motorista ou placa">
-            <div class="filter-chips" id="fleetFilters" role="group" aria-label="Filtrar por situação">
-              <button type="button" class="filter is-active" data-filter="all">Todos</button>
-              <button type="button" class="filter" data-filter="in_route">Em rota</button>
-              <button type="button" class="filter" data-filter="in_service">Atendimento</button>
-              <button type="button" class="filter" data-filter="no_signal">Sem sinal</button>
-              <button type="button" class="filter" data-filter="finished">Finalizados</button>
-            </div>
-            <div id="fleetList" class="fleet-list"></div>
-          </aside>
         </div>
+
+        <aside class="card fleet-panel" aria-label="Motoristas">
+          <div class="card-header">
+            <div><span class="eyebrow">Frota agora</span><h2>Motoristas</h2></div>
+            <span class="tag" id="fleetCount"></span>
+          </div>
+          <input id="fleetSearch" type="search" placeholder="Buscar motorista ou placa" aria-label="Buscar motorista ou placa">
+          <div class="filter-chips" id="fleetFilters" role="group" aria-label="Filtrar por situação">
+            <button type="button" class="filter is-active" data-filter="all">Todos</button>
+            <button type="button" class="filter" data-filter="in_route">Em rota</button>
+            <button type="button" class="filter" data-filter="in_service">Atendimento</button>
+            <button type="button" class="filter" data-filter="no_signal">Sem sinal</button>
+            <button type="button" class="filter" data-filter="finished">Finalizados</button>
+          </div>
+          <div id="fleetList" class="fleet-list"></div>
+        </aside>
 
         <div class="tower-lower">
           <section class="card">

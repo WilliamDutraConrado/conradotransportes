@@ -291,5 +291,6 @@ def build_tower(raw: dict, moment: datetime | None = None) -> dict:
         "drivers": drivers,
         "alerts": alerts,
         "delivery_points": delivery_points,
+        "board": raw.get("board", []),
         "timeline": timeline[:TIMELINE_LIMIT],
     }

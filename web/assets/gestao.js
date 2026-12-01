@@ -273,20 +273,29 @@ function initials(name) {
   return String(name || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 }
 
-function renderTowerKpis(totals) {
-  const tiles = [
-    [totals.in_route, "Motoristas em rota", `${totals.drivers} cadastrados`, ""],
-    [`${totals.with_signal}/${totals.in_route}`, "Com sinal ao vivo", totals.no_signal ? `${totals.no_signal} sem sinal` : "todos rastreados", totals.no_signal ? "tone-bad" : "tone-ok"],
-    [totals.in_service, "Em atendimento agora", "descarregando no cliente", totals.in_service ? "tone-warn" : ""],
-    [totals.delivered_today, "Entregas hoje", "NF-e com baixa de entrega", "tone-ok"],
-    [totals.issues_today, "Ocorrências hoje", "recusas, faltas e ocorrências", totals.issues_today ? "tone-bad" : ""],
-    [totals.pending_in_route, "Pendentes em rota", `de ${totals.notes_in_route} NF-e liberadas`, totals.pending_in_route ? "tone-warn" : "tone-ok"],
-    [rateLabel(totals.success_rate), "Taxa de sucesso do dia", "entregas ÷ baixas", totals.success_rate == null ? "" : totals.success_rate >= 95 ? "tone-ok" : totals.success_rate >= 85 ? "tone-warn" : "tone-bad"],
-    [totals.avg_service_seconds == null ? "—" : durationLabel(totals.avg_service_seconds), "Tempo médio no cliente", "início → conclusão", ""]
-  ];
-  $("towerKpis").innerHTML = tiles.map(([value, label, hint, tone]) =>
-    `<div class="tower-kpi ${tone}"><strong>${safe(value)}</strong><span>${safe(label)}</span><small>${safe(hint)}</small></div>`
-  ).join("");
+const deliveryLabels = {
+  pending: "Ainda não entregue", delivered: "Entregue", refused: "Recusada",
+  requested: "Solicitando tratativa", handling: "Em tratativa"
+};
+
+function deliveryDot(state, label) {
+  return `<span class="delivery-dot ${state}" role="img" aria-label="${safe(label)}" title="${safe(label)}"></span>`;
+}
+
+function renderPlateBoard(notes) {
+  const plates = new Map();
+  for (const note of notes) {
+    let state = "pending";
+    if (note.treatment === "in_progress") state = "handling";
+    else if (note.treatment === "pending" && ["partial", "occurrence", "refused"].includes(note.status)) state = "requested";
+    else if (note.status === "delivered" || note.status === "refused") state = note.status;
+    const label = `NF-e ${note.number} · ${note.recipient} · ${deliveryLabels[state]}`;
+    if (!plates.has(note.plate)) plates.set(note.plate, []);
+    plates.get(note.plate).push(deliveryDot(state, label));
+  }
+  $("plateRows").innerHTML = Array.from(plates, ([plate, dots]) =>
+    `<div class="plate-row"><strong>${safe(plate)}</strong><div class="plate-dots">${dots.join("")}</div></div>`
+  ).join("") || "<p>Nenhuma entrega nas viagens em rota ou encerradas hoje.</p>";
 }
 
 function driverMatches(driver) {
@@ -570,10 +579,7 @@ function selectDriver(driverId, { fly = true } = {}) {
 
 function renderTower(data) {
   tower.data = data;
-  $("trackingPending").textContent = data.totals.treatments_pending ?? "—";
-  $("trackingInProgress").textContent = data.totals.treatments_in_progress ?? "—";
-  $("trackingCompleted").textContent = data.totals.treatments_completed ?? "—";
-  renderTowerKpis(data.totals);
+  renderPlateBoard(data.board || []);
   renderFleet(data.drivers);
   renderAlerts(data.alerts);
   renderTimeline(data.timeline);
@@ -619,7 +625,7 @@ function setMenuOpen(open) {
   $("trackingMenu").hidden = !open;
   $("workspace").classList.toggle("menu-open", open);
   $("toggleMenu").setAttribute("aria-expanded", String(open));
-  $("toggleMenu").textContent = open ? "Ocultar menu" : "Abrir menu";
+  $("toggleMenu").setAttribute("aria-label", open ? "Ocultar menu" : "Abrir menu");
   if (tower.map) requestAnimationFrame(() => tower.map.invalidateSize());
 }
 
@@ -653,11 +659,6 @@ $("treatmentList").addEventListener("submit", async event => {
   finally { setBusy(button, false); }
 });
 
-$("openTreatments").addEventListener("click", () => {
-  showTab("treatments");
-  $("treatmentDriverFilter").focus();
-});
-
 $("fleetList").addEventListener("click", event => {
   const item = event.target.closest("[data-driver-id]");
   if (item) selectDriver(Number(item.dataset.driverId));
@@ -680,21 +681,6 @@ $("fleetFilters").addEventListener("click", event => {
 $("fleetSearch").addEventListener("input", event => {
   tower.search = event.target.value.trim().toLocaleLowerCase("pt-BR");
   renderFleet(tower.data?.drivers || []);
-});
-$("fitFleet").addEventListener("click", () => { tower.selected = null; tower.trailLayer?.clearLayers(); tower.accuracyLayer?.clearLayers(); if (tower.data) renderTower(tower.data); fitFleet(); });
-$("toggleDeliveries").addEventListener("click", event => {
-  tower.showPoints = !tower.showPoints;
-  event.currentTarget.setAttribute("aria-pressed", String(tower.showPoints));
-  if (tower.data) renderMap(tower.data);
-});
-$("expandMap").addEventListener("click", event => {
-  const expanded = $("mapCard").classList.toggle("is-expanded");
-  event.currentTarget.setAttribute("aria-pressed", String(expanded));
-  event.currentTarget.textContent = expanded ? "Reduzir mapa" : "Ampliar mapa";
-  if (tower.map) setTimeout(() => tower.map.invalidateSize(), 50);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && $("mapCard").classList.contains("is-expanded")) $("expandMap").click();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && currentUser) loadTower().catch(() => {});
@@ -736,6 +722,7 @@ async function enterWorkspace() {
   if (tab === "admin" && currentUser.role !== "admin") showTab("tower");
   $("accessBox").hidden = true;
   $("sessionHeader").hidden = false;
+  $("toggleMenu").hidden = false;
   scheduleTower();
   if (tower.map) tower.map.invalidateSize();
 }
@@ -774,6 +761,7 @@ $("adminLogout").addEventListener("click", async () => {
   $("workspace").hidden = true;
   $("accessBox").hidden = false;
   $("sessionHeader").hidden = true;
+  $("toggleMenu").hidden = true;
   setMenuOpen(false);
   feedback("Sessão administrativa encerrada.");
 });
