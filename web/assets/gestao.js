@@ -500,8 +500,8 @@ function markerIcon(driver) {
   if (tower.selected === driver.driver_id) classes.push("is-selected");
   return L.divIcon({
     className: classes.join(" "),
-    html: `<span class="truck-pin"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 5h12v12H8m-4 0H2V5zm12 4h4l4 5v3h-2m-4 0h-2"/><circle cx="6" cy="17" r="2.3"/><circle cx="18" cy="17" r="2.3"/></svg></span><span class="truck-label">${safe(driver.plate)}</span>`,
-    iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -36]
+    html: `<span class="truck-pin"><svg viewBox="0 0 36 30" aria-hidden="true"><g stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><path fill="currentColor" d="M2 5h19v16H2z M21 10h7l6 7v6H21z"/><path fill="#ecf5fc" d="M24 12h3l4 5h-7z"/><g fill="#173044"><circle cx="8" cy="23" r="3.5"/><circle cx="27" cy="23" r="3.5"/></g></g></svg></span><span class="truck-label">${safe(driver.plate)}</span>`,
+    iconSize: [38, 38], iconAnchor: [19, 19], popupAnchor: [0, -19]
   });
 }
 
