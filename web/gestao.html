@@ -72,6 +72,17 @@
 
       <!-- TORRE DE CONTROLE -->
       <section class="panel is-active" data-panel="tower" aria-label="Torre de controle">
+        <section class="tracking-overview" aria-labelledby="trackingOverviewTitle">
+          <div>
+            <h2 id="trackingOverviewTitle">Visão geral da operação</h2>
+            <button class="secondary compact" type="button" id="openTreatments">Abrir tratativas</button>
+          </div>
+          <dl class="tracking-counts" aria-label="Resumo de tratativas">
+            <div><dt>Não iniciadas</dt><dd id="trackingPending">—</dd></div>
+            <div><dt>Em tratamento</dt><dd id="trackingInProgress">—</dd></div>
+            <div><dt>Concluídas</dt><dd id="trackingCompleted">—</dd></div>
+          </dl>
+        </section>
         <div class="tower-kpis" id="towerKpis" aria-live="polite"></div>
 
         <div class="tower-main">

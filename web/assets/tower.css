@@ -48,6 +48,17 @@
 .panel:not(.is-active) { display: none; }
 
 /* KPIs */
+.tracking-overview { display: grid; grid-template-columns: 1fr 1.5fr; align-items: center; gap: 20px; padding: clamp(16px, 3vw, 28px); margin-bottom: 18px; border-radius: 16px; background: var(--navy); color: white; }
+.tracking-overview h2 { margin: 0 0 12px; color: inherit; }
+.tracking-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.tracking-counts div { padding: 10px; border-radius: 8px; border-top: 3px solid #ff8288; background: #ffffff16; overflow-wrap: anywhere; }
+.tracking-counts div:nth-child(2) { border-color: #ffd06a; }
+.tracking-counts div:nth-child(3) { border-color: #72e0aa; }
+.tracking-counts dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 800; }
+@media (max-width: 760px) {
+  .tracking-overview { grid-template-columns: minmax(0, 1fr); }
+  .tracking-counts dt { font-size: .8rem; }
+}
 .tower-kpis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .tower-kpi {
   position: relative; overflow: hidden;

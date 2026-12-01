@@ -595,6 +595,9 @@ function selectDriver(driverId, { fly = true } = {}) {
 
 function renderTower(data) {
   tower.data = data;
+  $("trackingPending").textContent = data.totals.treatments_pending ?? "—";
+  $("trackingInProgress").textContent = data.totals.treatments_in_progress ?? "—";
+  $("trackingCompleted").textContent = data.totals.treatments_completed ?? "—";
   renderTowerKpis(data.totals);
   renderFleet(data.drivers);
   renderAlerts(data.alerts);
@@ -667,6 +670,11 @@ $("treatmentList").addEventListener("submit", async event => {
     feedback("Tratativa atualizada com sucesso.");
   } catch (error) { feedback(error.message, true); }
   finally { setBusy(button, false); }
+});
+
+$("openTreatments").addEventListener("click", () => {
+  showTab("treatments");
+  $("treatmentDriverFilter").focus();
 });
 
 $("fleetList").addEventListener("click", event => {
