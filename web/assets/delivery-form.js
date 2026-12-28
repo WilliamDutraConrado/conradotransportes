@@ -78,9 +78,11 @@
       if (![...REFUSAL_REASONS, ...LEGACY_REFUSAL_REASONS].includes(reason)) throw new Error("Selecione um motivo de recusa válido.");
     } else if (status === "occurrence") {
       occurrenceType = String(input?.occurrenceType || "").trim();
+      const codedReason = REFUSAL_REASONS.includes(occurrenceType) ? occurrenceType : "";
+      if (codedReason) occurrenceType = "general";
       if (!OCCURRENCE_TYPES.includes(occurrenceType)) throw new Error("Selecione o tipo da ocorrência.");
       if (occurrenceType === "general") {
-        reason = String(input?.reason || "").trim();
+        reason = codedReason || String(input?.reason || "").trim();
         if (reason.length < 3) throw new Error("Descreva o motivo da ocorrência.");
         if (reason.length > 1000) throw new Error("O motivo deve ter no máximo 1.000 caracteres.");
       } else if (PRODUCT_TYPES.includes(occurrenceType)) {
